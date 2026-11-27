@@ -41,7 +41,7 @@ export default function Admin() {
         </div>
       </div>
       <div className="kpis">
-        <Kpi label="Connected Sources" value={`${k.connected}/${k.sources}`} small="Crawled sources, last run ok or partial" corner="⇄" />
+        <Kpi label="Connected Sources" value={`${k.connected}/${k.sources}`} small={`Collected automatically, last run ok or partial${k.reference ? ` · ${k.reference} reference site${k.reference > 1 ? "s" : ""}` : ""}`} corner="⇄" />
         <Kpi label="Job Success" value={k.success_pct != null ? `${k.success_pct}%` : "—"} small={`Last 30 days · ${k.partial_runs} partial`} corner="✓" tone="green" />
         <Kpi label="Data Warnings" value={k.warnings} small="Open OCR / schema / identity flags" corner="!" tone="amber" />
         <Kpi label="Auto-sync (every 6 h)" value={schLabel} tone={sch.alive && sch.auto_sync ? "green" : "red"} corner="⏱"
@@ -50,16 +50,31 @@ export default function Admin() {
       <div>{/* was className="grid2": two columns while Monitoring Configuration was shown */}
         <Card title="Regulatory Sources" sub="Public sources only · polite crawling (1–2 s, backoff)">
           <div className="stack">
-            {data.sources.map((x) => (
+            {data.sources.filter((x) => !x.reference_reason).map((x) => (
               <div key={x.code} className="sourceitem">
                 <div className="itemmain"><span className="dot" style={{ background: x.last_status === "ok" ? "#22c55e" : x.last_status === "partial" ? "#f59e0b" : "#cbd5e1" }} />
                   <div><strong style={{ fontSize: 12 }}>{x.name}</strong>
-                    <small>{x.code} · {x.crawler ? `every ${Math.min(x.schedule_hours, 6)} h` : x.code === "LOCAL_SEED" ? "one-time import" : "no crawler yet"} · {x.sightings} files seen · last run {x.last_run_at ? fmtTime(x.last_run_at) : "never"}
+                    <small>{x.code} · {x.crawler ? `every ${Math.min(x.schedule_hours, 6)} h` : "one-time import"} · {x.sightings} files seen · last run {x.last_run_at ? fmtTime(x.last_run_at) : "never"}
                       {x.next_due && <> · next due {fmtTime(x.next_due)}</>}</small></div></div>
                 <span style={{ display: "flex", gap: 5 }}>{x.overdue && <Badge v="overdue" tone="red" />}<Badge v={x.last_status || "not run"} tone={x.last_status ? undefined : "blue"} /></span>
               </div>
             ))}
           </div>
+          {data.sources.some((x) => x.reference_reason) && (
+            <>
+              <div className="ref-head">Reference sites <span>· registered, not collected automatically</span></div>
+              <div className="stack">
+                {data.sources.filter((x) => x.reference_reason).map((x) => (
+                  <div key={x.code} className="sourceitem ref">
+                    <div className="itemmain"><span className="dot" style={{ background: "#cbd5e1" }} />
+                      <div><strong style={{ fontSize: 12 }}>{x.name}</strong>
+                        <small>{x.code} · {x.reference_reason}{x.sightings ? ` · ${x.sightings} files seen` : ""}</small></div></div>
+                    <Badge v="Reference only" tone="blue" />
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
           {data.sync.last && (
             <p className="note" style={{ marginTop: 10 }}>
               Last manual sync: {data.sync.last.source === "ALL" ? "all sources" : data.sync.last.source}{" "}

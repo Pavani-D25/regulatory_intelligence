@@ -1703,6 +1703,10 @@ def admin(cc: CountryParam = None) -> dict:
     last = max((s["last_run_at"] for s in live if s["last_run_at"]), default=None)
     for s in sources:
         s["crawler"] = s["code"] in mods
+        # registered but not collected automatically: listed as a reference site, with the reason
+        s["reference_reason"] = (
+            None if s["crawler"] or s["code"] == "LOCAL_SEED" else REFERENCE_REASON.get(s["code"], REFERENCE_DEFAULT)
+        )
         s["next_due"] = (
             s["last_run_at"] + timedelta(hours=min(s["schedule_hours"], 6))
             if s["crawler"] and s["last_run_at"] and s["schedule_hours"]
@@ -1717,6 +1721,7 @@ def admin(cc: CountryParam = None) -> dict:
         "kpis": {
             "connected": sum(1 for s in sources if s["crawler"] and s["last_status"] in ("ok", "partial")),
             "sources": sum(1 for s in sources if s["crawler"]),
+            "reference": sum(1 for s in sources if s["reference_reason"]),
             "success_pct": round(100 * tot["good"] / tot["n"], 1) if tot["n"] else None,
             "warnings": warnings,
             "partial_runs": tot["partial"],
@@ -1730,6 +1735,15 @@ def admin(cc: CountryParam = None) -> dict:
         "scheduler": scheduler_status(settings),
         "impact_rule": IMPACT_RULE,
     }
+
+
+# why a registered source has no collector (Admin › Regulatory Sources, "Reference sites")
+REFERENCE_DEFAULT = "Official reference site; its documents are added through the import folder"
+REFERENCE_REASON = {
+    "TH_DLT": "Refuses connections from outside Thailand; documents are added through the import folder",
+    "TH_GAZETTE": "Protected by a captcha (not bypassed); documents are added through the import folder",
+    "ARAI_TAP": "Its documents came with the initial document collection",
+}
 
 
 def scheduler_status(settings: dict) -> dict:

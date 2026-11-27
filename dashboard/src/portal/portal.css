@@ -255,3 +255,9 @@
 .sel-opt.hi { background: #f1f5f9; }
 .sel-opt.on { font-weight: 650; color: #1d4ed8; }
 .sel-opt.off { color: #94a3b8; cursor: default; }
+
+/* Admin: reference sites (registered, not collected automatically) */
+.ref-head { margin: 16px 0 8px; font-size: 13px; font-weight: 650; color: #334155; }
+.ref-head span { font-weight: 400; color: #64748b; }
+.sourceitem.ref { background: #f8fafc; }
+.sourceitem.ref strong { color: #475569; }
