@@ -1860,6 +1860,17 @@ def portal_meta(cc: CountryParam = None) -> dict:
         ).fetchone()
         settings = S.settings(conn)
         teams = _rows(conn, "SELECT id, name FROM teams ORDER BY name")
+        # the soonest scheduled collection (sidebar "Next sync"; Admin › Scraping schedule)
+        now = datetime.now().astimezone()
+        nxt = [
+            schedule.next_run(schedule.of(r["config"], r["sync_frequency_minutes"]), r["last_synced_at"], now)
+            for r in conn.execute(
+                f"SELECT config, sync_frequency_minutes, last_synced_at FROM sources s WHERE s.is_active "
+                f"AND {country.region_sql('s', cc)} AND s.code = ANY(%s)",
+                (list(crawlers(cc)),),
+            ).fetchall()
+        ]
+        next_sync = min((n for n in nxt if n), default=None)
         # the portal's year selector: years with in-scope regulations, newest first
         years = [
             r["y"]
@@ -1877,6 +1888,7 @@ def portal_meta(cc: CountryParam = None) -> dict:
         "last_sync": s["last"],
         "teams": teams,
         "scheduler": scheduler_status(settings),
+        "next_sync": next_sync,
         "categories": [{"code": c, "label": vocab["cat_label"].get(c, c)} for c in vocab["categories"]],
         "segments": segments.tree(cc, vocab["cat_label"]),
         "years": years,

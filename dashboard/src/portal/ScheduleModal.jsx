@@ -8,7 +8,7 @@ const label = (s) => (!s ? "—" : s.mode === "interval" ? `every ${s.hours} h` 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // one schedule's controls: how often (every N h / daily / weekly / manual), and the time / day when it applies
-function When({ value, onChange, hours }) {
+function When({ value, onChange, hours, disabled = false }) {
   const pick = (v) => {
     if (v.startsWith("h")) onChange({ mode: "interval", hours: Number(v.slice(1)) });
     else if (v === "daily") onChange({ mode: "daily", time: value.time || "02:00" });
@@ -18,19 +18,19 @@ function When({ value, onChange, hours }) {
   const current = value.mode === "interval" ? `h${value.hours}` : value.mode;
   return (
     <div className="sm-when">
-      <Select value={current} onChange={(e) => pick(e.target.value)}>
+      <Select value={current} disabled={disabled} onChange={(e) => pick(e.target.value)}>
         {hours.map((h) => <option key={h} value={`h${h}`}>{`Every ${h} hour${h > 1 ? "s" : ""}`}</option>)}
         <option value="daily">Daily</option>
         <option value="weekly">Weekly</option>
         <option value="manual">Manual only</option>
       </Select>
       {value.mode === "weekly" && (
-        <Select value={value.weekday} onChange={(e) => onChange({ ...value, weekday: e.target.value })}>
+        <Select value={value.weekday} disabled={disabled} onChange={(e) => onChange({ ...value, weekday: e.target.value })}>
           {Object.entries(DAYS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
       )}
       {(value.mode === "daily" || value.mode === "weekly") && (
-        <input className="input sm-time" type="time" value={value.time} aria-label="Time"
+        <input className="input sm-time" type="time" value={value.time} aria-label="Time" disabled={disabled}
           onChange={(e) => onChange({ ...value, time: e.target.value })} />
       )}
     </div>
@@ -39,7 +39,7 @@ function When({ value, onChange, hours }) {
 
 // Admin › Scraping schedule: when each collected source is scraped (saved per source; the scheduler applies it within
 // 2 minutes, no restart). Manual sync is not affected.
-export default function ScheduleModal({ open, onClose, sources, options, onSaved, toast }) {
+export default function ScheduleModal({ open, onClose, sources, options, onSaved, toast, readOnly = false }) {
   const collected = sources.filter((x) => x.crawler && x.schedule);
   const [draft, setDraft] = useState({});
   const [all, setAll] = useState({ mode: "interval", hours: 6 });
@@ -75,17 +75,18 @@ export default function ScheduleModal({ open, onClose, sources, options, onSaved
           </div>
           <button className="close" aria-label="Close" onClick={onClose}>×</button>
         </div>
-        <div className="sm-all">
+        {readOnly && <p className="sm-ro">You can view the schedule; only an admin can change it.</p>}
+        {!readOnly && <div className="sm-all">
           <strong>All sources</strong>
           <When value={all} onChange={setAll} hours={options?.hours || [1, 3, 6, 12]} />
           <button className="btn secondary" onClick={() => setDraft(Object.fromEntries(collected.map((x) => [x.code, all])))}>Apply to all</button>
-        </div>
+        </div>}
         <div className="sm-list">
           {collected.map((x) => (
             <div key={x.code} className={`sm-row${draft[x.code] && !same(draft[x.code], x.schedule) ? " changed" : ""}`}>
               <div className="sm-name"><strong>{x.name}</strong>
                 <small>{x.code} · now: {label(x.schedule)}{draft[x.code] && !same(draft[x.code], x.schedule) && <> → <b>{label(draft[x.code])}</b></>}</small></div>
-              {draft[x.code] && <When value={draft[x.code]} onChange={(v) => setDraft({ ...draft, [x.code]: v })} hours={options?.hours || [1, 3, 6, 12]} />}
+              {draft[x.code] && <When value={draft[x.code]} disabled={readOnly} onChange={(v) => setDraft({ ...draft, [x.code]: v })} hours={options?.hours || [1, 3, 6, 12]} />}
             </div>
           ))}
           {!collected.length && <p className="note">This country has no automatically collected sources.</p>}
@@ -93,8 +94,8 @@ export default function ScheduleModal({ open, onClose, sources, options, onSaved
         <div className="sm-foot">
           <span className="sub">{changed.length ? `${changed.length} change${changed.length > 1 ? "s" : ""} not saved yet` : "No changes"}</span>
           <div style={{ display: "flex", gap: 8 }}>
-            <button className="btn secondary" onClick={onClose}>Cancel</button>
-            <button className="btn primary" disabled={busy || !changed.length} onClick={save}>{busy ? "Saving…" : "Save schedule"}</button>
+            <button className="btn secondary" onClick={onClose}>{readOnly ? "Close" : "Cancel"}</button>
+            {!readOnly && <button className="btn primary" disabled={busy || !changed.length} onClick={save}>{busy ? "Saving…" : "Save schedule"}</button>}
           </div>
         </div>
       </div>

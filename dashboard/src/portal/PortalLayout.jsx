@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api, auth, docPath, familyPath, fileUrl, portal, regSummaryPdfUrl, setApiCountry, setApiVariant, setApiYear } from "../api";
 import "./portal.css";
 import { Digest } from "./RegSummary";
+import ScheduleModal from "./ScheduleModal";
 import { ago, Badge, fmt, fmtTime, YearFilter } from "./ui";
 import Select from "./Select";
 
@@ -345,6 +346,34 @@ function UserMenu({ user, toast }) {
   );
 }
 
+// the sidebar's data-collection card: sources, auto-sync, last and next sync; opens the scraping schedule
+function SyncCard({ meta, onOpen }) {
+  const sch = meta?.scheduler;
+  const ok = meta?.sources ?? 0, total = meta?.sources_total ?? 0;
+  const healthy = total > 0 && ok === total;
+  const state = !sch ? "unknown" : !sch.auto_sync ? "paused" : sch.alive ? "running" : "stopped";
+  const stateText = { running: "Auto-sync running", paused: "Auto-sync paused", stopped: "Auto-sync stopped", unknown: "Checking…" }[state];
+  const until = (t) => {
+    if (!t) return "—";
+    const min = Math.round((new Date(t) - Date.now()) / 60000);
+    return min <= 1 ? "due now" : min < 60 ? `in ${min} min` : min < 48 * 60 ? `in ${Math.round(min / 60)} h` : `in ${Math.round(min / 1440)} days`;
+  };
+  return (
+    <button type="button" className="synccard" onClick={onOpen} title="Open the scraping schedule">
+      <div className="sc-head"><span>Data collection</span><span className="sc-link">⏱ Schedule ›</span></div>
+      <div className="sc-sources">
+        <div className="sc-row"><strong>{meta ? `${ok}/${total}` : "…"}</strong><span>{meta ? (healthy ? "sources healthy" : "sources connected") : "connecting"}</span></div>
+        <div className="sc-bar"><i className={healthy ? "" : "warn"} style={{ width: total ? `${Math.round((100 * ok) / total)}%` : "0%" }} /></div>
+      </div>
+      <div className={`sc-state ${state}`}><span className="sc-dot" />{stateText}</div>
+      <div className="sc-times">
+        <div title={meta?.last_sync ? fmtTime(meta.last_sync) : ""}><small>Last sync</small><b>{meta?.last_sync ? ago(meta.last_sync) : "—"}</b></div>
+        <div title={meta?.next_sync ? fmtTime(meta.next_sync) : ""}><small>Next sync</small><b>{state === "running" ? until(meta?.next_sync) : "—"}</b></div>
+      </div>
+    </button>
+  );
+}
+
 export default function PortalLayout() {
   const nav = useNavigate();
   const [user, setUser] = useState(null);
@@ -405,6 +434,11 @@ export default function PortalLayout() {
     return () => window.removeEventListener("keydown", key);
   }, []);
   const closeDrawer = useCallback(() => setDrawer(null), []);
+  // the scraping schedule, from the sidebar card (admins edit it; other roles see it read-only)
+  const [plan, setPlan] = useState(null);
+  const openSchedule = useCallback(() => {
+    portal.admin().then((a) => setPlan(a)).catch((e) => toast(`Could not load the schedule: ${e.message}`));
+  }, [toast]);
   const base = "/" + (loc.pathname.split("/")[1] || "");
   const title = TITLES[base] || "Dashboard";
   const sch = meta?.scheduler;
@@ -424,12 +458,7 @@ export default function PortalLayout() {
             ))}
           </nav>
           <div className="sidefoot">
-            <div className="health"><span className="dot" style={meta && meta.sources < meta.sources_total ? { background: "#f59e0b" } : undefined} />
-              <span>{meta ? `${meta.sources}/${meta.sources_total} sources connected` : "connecting…"}</span></div>
-            <div className="health" style={{ marginTop: 8 }}>
-              <span className="dot" style={{ background: !sch ? "#6b7280" : sch.alive && sch.auto_sync ? "#22c55e" : "#ef4444" }} />
-              <span>{!sch ? "—" : !sch.auto_sync ? "Auto-sync paused" : sch.alive ? "Auto-sync running" : "Auto-sync not running"}</span></div>
-            <div style={{ marginTop: 8, color: "#9ca3af" }} title={meta?.last_sync ? fmtTime(meta.last_sync) : ""}>Last sync: {meta?.last_sync ? ago(meta.last_sync) : "—"}</div>
+            <SyncCard meta={meta} onOpen={openSchedule} />
           </div>
         </aside>
         <main className="main">
@@ -455,6 +484,11 @@ export default function PortalLayout() {
         </main>
       </div>
       <div className="portal"><Drawer id={drawer} onClose={closeDrawer} toast={toast} openReg={setDrawer} teams={meta?.teams} /></div>
+      <div className="portal">
+        <ScheduleModal open={!!plan} onClose={() => setPlan(null)} sources={plan?.sources || []} options={plan?.schedule_options}
+          readOnly={user?.role !== "admin"} toast={toast}
+          onSaved={() => { setVersion((v) => v + 1); portal.meta().then(setMeta).catch(() => {}); }} />
+      </div>
       <div className={`toast ${toastMsg ? "show" : ""}`}>{toastMsg}</div>
     </Ctx.Provider>
   );
