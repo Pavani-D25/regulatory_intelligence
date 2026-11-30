@@ -25,18 +25,17 @@ export default function Search() {
   const textMode = data?.mode?.startsWith("text");
 
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-xl font-semibold">Search</h1>
-        <p className="text-sm text-zinc-500">Clause-level search over the English text of standards and notifications.</p>
+    <section className="view flex flex-col gap-5">
+      <div className="pagehead">
+        <div><h1>Search</h1><p>Clause-level search over the English text of standards and notifications.</p></div>
       </div>
-      <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); setParams(Object.fromEntries(Object.entries({ q: text, category: cat }).filter(([, v]) => v))); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. anti-lock braking for motorcycles" className="w-96 max-w-full" autoFocus />
+      <form className="card vr-tools" onSubmit={(e) => { e.preventDefault(); setParams(Object.fromEntries(Object.entries({ q: text, category: cat }).filter(([, v]) => v))); }}>
+        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. anti-lock braking for motorcycles" autoFocus />
         <Select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category">
           <option value="">Any category</option>
           {(meta?.categories || []).map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
         </Select>
-        <button className="rounded-md bg-brand px-3 py-1.5 text-sm text-white">Search</button>
+        <button className="btn primary">Search</button>
       </form>
       {textMode && (
         <p className="text-xs text-zinc-500">
@@ -64,6 +63,6 @@ export default function Search() {
           )}
         </Card>
       )}
-    </div>
+    </section>
   );
 }

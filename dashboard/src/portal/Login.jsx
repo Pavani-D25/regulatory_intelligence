@@ -5,7 +5,7 @@ import "./portal.css";
 
 // what the product does, beside the form
 const POINTS = [
-  ["Always current", "Official sources collected automatically every 6 hours."],
+  ["Always current", "Official sources collected automatically on a regular schedule."],
   ["Applicability per vehicle", "The rules in force by category, engine size and powertrain."],
   ["Traceable answers", "Every insight links back to the clause in the official document."],
 ];

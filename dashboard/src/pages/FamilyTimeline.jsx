@@ -1,7 +1,8 @@
 import { Link, useParams } from "react-router-dom";
 import { api, docPath, fileUrl } from "../api";
-import { AiPending, Badge, Card, ErrorBox, Loading, classLabel, fmtDate } from "../components/ui";
+import { AiPending, classLabel, fmtDate } from "../components/ui";
 import { usePortal } from "../portal/PortalLayout";
+import { Badge, Card, ErrorBox, Kpi, Loading } from "../portal/ui";
 import useLoad from "../useLoad";
 
 const isAmend = (v) => ["AIS_AMENDMENT", "AIS_CORRIGENDUM"].includes(v.doc_class);
@@ -19,23 +20,26 @@ function groupVersions(versions) {
   return { groups, orphans };
 }
 
+const stateOf = (v) => (v.is_current ? "current" : v.status === "superseded" ? "old" : v.status === "draft" ? "draft" : "live");
+
+// one version on the timeline: its marker, ID, type and date, status, title and the original file
 function Node({ v, small = false }) {
   const best = v.files?.find((f) => f.is_best_copy) || v.files?.[0];
   return (
-    <li className="relative pb-5 pl-6">
-      <span className={`absolute top-1.5 rounded-full border-2 ${small ? "-left-[6px] h-2.5 w-2.5" : "-left-[8px] h-3.5 w-3.5"}
-        ${v.is_current ? "border-emerald-600 bg-emerald-600" : v.status === "superseded" ? "border-zinc-300 bg-white" : "border-brand bg-white"}`} />
-      <div className="flex flex-wrap items-center gap-2">
-        <Link to={docPath(v.canonical_id)} className={`font-mono ${small ? "text-[13px]" : "text-sm font-semibold"}`}>{v.canonical_id}</Link>
-        <span className="text-xs text-zinc-500">{classLabel(v.doc_class)} · {fmtDate(v.doc_date)}</span>
-        {v.is_current && <Badge tone="green">current</Badge>}
-        {v.status === "superseded" && <Badge>superseded</Badge>}
-        {v.status === "draft" && <Badge tone="amber">draft</Badge>}
-        {v.version_seq && <span className="text-xs text-zinc-400">v{v.version_seq}</span>}
-        {best && <a href={fileUrl(best.sha256)} target="_blank" rel="noreferrer" className="text-xs">PDF ↗</a>}
+    <li className={`tl-node ${stateOf(v)}${small ? " small" : ""}`}>
+      <span className="tl-dot" aria-hidden="true" />
+      <div className="tl-card">
+        <div className="tl-top">
+          <Link to={docPath(v.canonical_id)} className="tl-id mono">{v.canonical_id}</Link>
+          {v.is_current && <Badge v="Current" tone="green" />}
+          {v.status === "superseded" && <Badge v="Superseded" tone="gray" />}
+          {v.status === "draft" && <Badge v="Draft" tone="amber" />}
+          {best && <a className="tl-file" href={fileUrl(best.sha256)} target="_blank" rel="noreferrer">Original ↗</a>}
+        </div>
+        <div className="tl-meta">{classLabel(v.doc_class)} · {fmtDate(v.doc_date)}{v.version_seq ? ` · version ${v.version_seq}` : ""}</div>
+        {!small && (v.official_title || v.subject) && <div className="tl-title">{v.official_title || v.subject}</div>}
+        {!small && v.ai_pending && !v.subject && <div style={{ marginTop: 4 }}><AiPending /></div>}
       </div>
-      {!small && (v.official_title || v.subject) && <div className="mt-0.5 text-sm text-zinc-600">{v.official_title || v.subject}</div>}
-      {!small && v.ai_pending && !v.subject && <div className="mt-1"><AiPending /></div>}
     </li>
   );
 }
@@ -44,41 +48,42 @@ export default function FamilyTimeline() {
   const key = decodeURIComponent(useParams()["*"] || "");
   const { version } = usePortal();
   const { data, error, loading } = useLoad(() => api.family(key), [key, version]);
-  if (loading) return <Loading />;
+  if (loading && !data) return <Loading />;
   if (error) return <ErrorBox error={error} />;
   const ais = data.versions.some(isAmend) || data.versions.some((v) => v.doc_class === "AIS_STANDARD");
   const { groups, orphans } = groupVersions(data.versions);
+  const dates = data.versions.map((v) => v.doc_date).filter(Boolean).sort();
 
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <Link to="/versions" className="text-sm">← All families</Link>
-        <h1 className="mt-1 font-mono text-xl font-semibold">{data.family_key}</h1>
-        <p className="text-sm text-zinc-500">
-          {data.versions.length} versions · current <span className="font-mono">{data.current || "—"}</span>
-        </p>
+    <section className="view">
+      <div className="pagehead">
+        <div>
+          <Link to="/versions" className="tl-back">← All version families</Link>
+          <h1 className="mono" style={{ fontSize: 26 }}>{data.family_key}</h1>
+          <p>Every version of this standard or notification, oldest first. Open one to see its detail.</p>
+        </div>
       </div>
-      <Card title="Timeline (oldest first)">
-        {ais ? (
-          <ol className="ml-2 border-l-2 border-zinc-200">
-            {groups.map(({ base, children }) => (
-              <div key={base.id}>
-                <Node v={base} />
-                {children.length > 0 && (
-                  <ol className="-mt-3 mb-3 ml-8 border-l border-dashed border-zinc-300">
-                    {children.map((c) => <Node key={c.id} v={c} small />)}
-                  </ol>
-                )}
-              </div>
-            ))}
-            {orphans.map((c) => <Node key={c.id} v={c} small />)}
-          </ol>
-        ) : (
-          <ol className="ml-2 border-l-2 border-zinc-200">
-            {data.versions.map((v) => <Node key={v.id} v={v} />)}
-          </ol>
-        )}
+      <div className="kpis">
+        <Kpi label="Versions" value={data.versions.length} small="Revisions, amendments, corrigenda, addenda" corner="⇄" />
+        <Kpi label="Current Version" value={<span className="mono" style={{ fontSize: 18 }}>{data.current || "—"}</span>} small="The one in force now" corner="✓" tone="green" />
+        <Kpi label="First Published" value={dates.length ? fmtDate(dates[0]) : "—"} small="Oldest version in the family" corner="⏱" tone="amber" />
+        <Kpi label="Latest Version" value={dates.length ? fmtDate(dates.at(-1)) : "—"} small="Most recent date" corner="R" tone="purple" />
+      </div>
+      <Card title="Timeline" sub="Oldest first · green = current, blue = in force, amber = draft, grey = superseded">
+        <ol className="tl">
+          {ais ? (
+            <>
+              {groups.map(({ base, children }) => (
+                <li key={base.id} className="tl-group">
+                  <ol className="tl-inner"><Node v={base} /></ol>
+                  {children.length > 0 && <ol className="tl-children">{children.map((c) => <Node key={c.id} v={c} small />)}</ol>}
+                </li>
+              ))}
+              {orphans.map((c) => <Node key={c.id} v={c} small />)}
+            </>
+          ) : data.versions.map((v) => <Node key={v.id} v={v} />)}
+        </ol>
       </Card>
-    </div>
+    </section>
   );
 }

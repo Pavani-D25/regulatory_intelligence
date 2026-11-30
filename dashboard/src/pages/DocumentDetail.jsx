@@ -54,12 +54,12 @@ export default function DocumentDetail() {
   const refs = d.data?.references || [];
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <section className="view flex flex-col gap-5">
+      <div className="pagehead doc-head">
         <div className="min-w-0">
-          <div className="text-xs text-zinc-500">{classLabel(d.doc_class)} · {d.issuer || "issuer unknown"}</div>
-          <h1 className="mt-1 break-all font-mono text-xl font-semibold">{d.canonical_id}</h1>
-          <div className="mt-1 text-zinc-700">{d.official_title || d.subject || <span className="text-zinc-400">No title yet</span>}</div>
+          <div className="doc-kind">{classLabel(d.doc_class)} · {d.issuer || "issuer unknown"}</div>
+          <h1 className="mono doc-id">{d.canonical_id}</h1>
+          <p className="doc-title">{d.official_title || d.subject || "No title yet"}</p>
           <div className="mt-2 flex flex-wrap gap-1.5"><StatusBadges d={d} />{d.ai_pending && <AiPending />}</div>
         </div>
         {best && (
@@ -71,7 +71,7 @@ export default function DocumentDetail() {
       </div>
 
       {d.ai_pending && (
-        <div className="rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-800">
+        <div className="banner">
           Fields below were read by rules only. The Qwen pass (subject, provisions, implicit vehicle scope, per-field
           confidence) runs automatically once LM Studio is connected.
         </div>
@@ -185,6 +185,6 @@ export default function DocumentDetail() {
           </Table>
         </Card>
       )}
-    </div>
+    </section>
   );
 }
