@@ -316,9 +316,29 @@ function Bell({ version, openReg }) {
 }
 
 // the signed-in user's initials, with a menu to change the password and sign out
+// the portal's languages: English today; the others are listed as coming (no translations yet)
+const LANGUAGES = [
+  ["en", "English", "English", true],
+  ["hi", "हिन्दी", "Hindi", false],
+  ["th", "ไทย", "Thai", false],
+  ["ms", "Bahasa Melayu", "Malay", false],
+];
+const ROLE_TEXT = { admin: "Administrator", editor: "Editor", viewer: "Viewer" };
+
+// the profile panel (the avatar in the header): who is signed in, language, password, sign out
 function UserMenu({ user, toast }) {
   const [open, setOpen] = useState(false);
   const [pw, setPw] = useState(null);
+  const [lang, setLang] = useState(() => store.get("ri.lang") || "en");
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const out = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", out);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", out); document.removeEventListener("keydown", esc); };
+  }, [open]);
   if (!user) return <div className="avatar">…</div>;
   const initials = (user.name || user.email).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const signOut = async () => { try { await auth.logout(); } finally { window.location.assign("/login"); } };
@@ -326,20 +346,56 @@ function UserMenu({ user, toast }) {
     try { await auth.changePassword(pw.current, pw.next); toast("Password changed: sign in again"); setTimeout(signOut, 900); }
     catch (e) { toast(e.message); }
   };
+  const pick = (code, available, name) => {
+    if (!available) { toast(`${name} is coming soon`); return; }
+    store.set("ri.lang", code);
+    setLang(code);
+    toast(`Language: ${name}`);
+  };
   return (
-    <div style={{ position: "relative" }}>
-      <button className="avatar" title={`${user.name} (${user.role})`} onClick={() => setOpen(!open)} style={{ border: 0, cursor: "pointer" }}>{initials}</button>
+    <div className="pf" ref={box}>
+      <button className={`avatar pf-avatar${open ? " on" : ""}`} title={`${user.name} (${user.role})`} aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => setOpen(!open)}>{initials}</button>
       {open && (
-        <div className="usermenu">
-          <div><strong>{user.name}</strong><br /><small>{user.email} · {user.role}</small></div>
-          {pw ? (
-            <>
-              <input className="input" type="password" placeholder="Current password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
-              <input className="input" type="password" placeholder="New password (10+ characters)" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
-              <button className="btn primary" disabled={!pw.current || (pw.next || "").length < 10} onClick={change}>Change password</button>
-            </>
-          ) : <button className="btn secondary" onClick={() => setPw({ current: "", next: "" })}>Change password</button>}
-          <button className="btn secondary" onClick={signOut}>Sign out</button>
+        <div className="pf-panel" role="dialog" aria-label="Profile">
+          <div className="pf-head">
+            <div className="pf-big">{initials}</div>
+            <div className="pf-who">
+              <strong>{user.name}</strong>
+              <small>{user.email}</small>
+              <span className={`pf-role ${user.role}`}>{ROLE_TEXT[user.role] || user.role}</span>
+            </div>
+          </div>
+
+          <div className="pf-sec">
+            <div className="pf-title"><span aria-hidden="true">🌐</span> Language</div>
+            <div className="pf-langs" role="radiogroup" aria-label="Language">
+              {LANGUAGES.map(([code, native, name, available]) => (
+                <button key={code} type="button" role="radio" aria-checked={lang === code} aria-disabled={!available}
+                  className={`pf-lang${lang === code ? " on" : ""}${available ? "" : " off"}`} onClick={() => pick(code, available, name)}>
+                  <span className="pf-native">{native}</span>
+                  <span className="pf-name">{available ? name : `${name} · coming soon`}</span>
+                  {lang === code && <span className="pf-check" aria-hidden="true">✓</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="pf-sec">
+            <div className="pf-title"><span aria-hidden="true">🔒</span> Security</div>
+            {pw ? (
+              <div className="pf-pw">
+                <input className="input" type="password" placeholder="Current password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
+                <input className="input" type="password" placeholder="New password (10+ characters)" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
+                <div className="pf-row">
+                  <button className="btn secondary" onClick={() => setPw(null)}>Cancel</button>
+                  <button className="btn primary" disabled={!pw.current || (pw.next || "").length < 10} onClick={change}>Save password</button>
+                </div>
+              </div>
+            ) : <button className="pf-action" onClick={() => setPw({ current: "", next: "" })}><span>Change password</span><span aria-hidden="true">›</span></button>}
+          </div>
+
+          <button className="pf-signout" onClick={signOut}><span aria-hidden="true">⎋</span> Sign out</button>
         </div>
       )}
     </div>
@@ -476,7 +532,6 @@ export default function PortalLayout() {
                 title="Show regulations specific to this powertrain on every page (general rules for all vehicles are not listed)">
                 {VARIANTS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </Select>
-              <Select className="select" defaultValue="en" aria-label="Language"><option value="en">English</option></Select>
               <UserMenu user={user} toast={toast} />
             </div>
           </header>

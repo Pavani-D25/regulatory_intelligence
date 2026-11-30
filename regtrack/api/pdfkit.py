@@ -32,6 +32,8 @@ class Kit:
                 if "RT" not in pdfmetrics.getRegisteredFontNames():
                     pdfmetrics.registerFont(TTFont("RT", regular))
                     pdfmetrics.registerFont(TTFont("RTB", bold))
+                    # <b> inside a paragraph uses the bold face
+                    pdfmetrics.registerFontFamily("RT", normal="RT", bold="RTB", italic="RT", boldItalic="RTB")
                 self.reg, self.bold, self.tr = "RT", "RTB", None
                 break
         self.colors, self.A4, self.mm = colors, A4, mm
