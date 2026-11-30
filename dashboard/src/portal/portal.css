@@ -626,3 +626,6 @@ html[data-theme="dark"] .taskitem { background: var(--surface2); border-color: v
 html[data-theme="dark"] .taskitem:hover { background: #1e293b; }
 
 html[data-theme="dark"] { --ink: #f1f5f9; }
+/* the closed regulation panel sits fully off-screen (it is 560 px wide) and is hidden, shadow included */
+.drawer { right: -600px; visibility: hidden; transition: right .25s, visibility 0s linear .25s; }
+.drawer.open { right: 0; visibility: visible; transition: right .25s, visibility 0s; }
