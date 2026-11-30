@@ -50,12 +50,32 @@ const store = {  // per-viewer convenience only (bell "seen" time); the page wor
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } },
 };
 
+// a section of the regulation panel: heading with its icon; the anchor the quick links jump to
+const SECTION = [
+  [/^detailed summary/i, "file", "summary-more"], [/^summary/i, "file", "summary"], [/impact/i, "impact", "impact"],
+  [/obligation/i, "requirements", "obligations"], [/related|document/i, "regulations", "documents"],
+  [/version/i, "versions", "versions"], [/watch/i, "team", "watch"], [/review|follow|status/i, "compliance", "review"],
+  [/change/i, "changes", "change"],
+];
 function DrawerSection({ title, children, empty }) {
+  const t = String(title);
+  const [, icon, anchor] = SECTION.find(([rx]) => rx.test(t)) || [null, "file", null];
   return (
-    <>
-      <h3 style={{ fontSize: 14 }}>{title}</h3>
+    <div className="dsec" id={anchor ? `dsec-${anchor}` : undefined}>
+      <h3 className="dsec-title"><span className="dsec-ico"><Icon name={icon} size={15} /></span>{title}</h3>
       {children || <p className="note">{empty}</p>}
-    </>
+    </div>
+  );
+}
+
+const QUICK = [["summary", "Summary"], ["impact", "Impact"], ["obligations", "Obligations"], ["documents", "Documents"],
+  ["versions", "Versions"], ["review", "Review"]];
+function QuickLinks() {
+  const jump = (k) => document.getElementById(`dsec-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  return (
+    <nav className="dquick" aria-label="Sections">
+      {QUICK.map(([k, label]) => <button key={k} type="button" onClick={() => jump(k)}>{label}</button>)}
+    </nav>
   );
 }
 
@@ -166,16 +186,22 @@ function Drawer({ id, onClose, toast, openReg, teams }) {
   return (
     <>
       <div className={`drawer ${id ? "open" : ""}`}>
-        <div className="drawerhead">
-          <div><small style={{ color: "var(--muted)" }}>REGULATION DETAIL</small>
-            <h2 style={{ margin: "4px 0 0", fontSize: 18 }}>{d ? d.name : id ? "Loading…" : "—"}</h2>
-            {d?.subtitle && <div className="sub">{d.subtitle}</div>}
+        <div className="drawerhead dhero">
+          <div className="dhero-main">
+            <small className="dhero-kicker">REGULATION DETAIL</small>
+            {d && <div className="dhero-chips"><span className="dhero-id mono">{d.canonical_id}</span>
+              {d.impact && <Badge v={`${d.impact} impact`} tone={{ High: "red", Medium: "amber", Low: "green" }[d.impact]} />}
+              {d.status && <Badge v={d.status} />}
+              {d.doc_status === "superseded" && <Badge v="Superseded" tone="gray" />}</div>}
+            <h2 className="dhero-title">{d ? d.name : id ? "Loading…" : "—"}</h2>
+            {d?.subtitle && <div className="dhero-sub">{d.subtitle}</div>}
             {d && d.in_scope === false && (
-              <div style={{ marginTop: 6 }}><Badge v="Out of scope" tone="amber" />{" "}
-                <span className="sub">applies to {(d.all_categories || []).join(", ") || "no category named yet"} - kept for reference</span></div>
+              <div style={{ marginTop: 8 }}><Badge v="Out of scope" tone="amber" />{" "}
+                <span className="dhero-sub">applies to {(d.all_categories || []).join(", ") || "no category named yet"} - kept for reference</span></div>
             )}</div>
-          <button className="close" onClick={onClose} aria-label="Close">×</button>
+          <button className="close dhero-close" onClick={onClose} aria-label="Close">×</button>
         </div>
+        {d && <QuickLinks />}
         <div className="drawerbody">
           {err && <div className="errorbox">{String(err.message || err)}</div>}
           {!d && id && !err && <div className="skeleton" style={{ height: 220 }} />}
