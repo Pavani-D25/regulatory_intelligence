@@ -4,6 +4,7 @@ import { portal } from "../../api";
 import { usePortal } from "../PortalLayout";
 import useLoad from "../../useLoad";
 import { ago, Card, Loading } from "../ui";
+import Icon from "../Icon";
 
 const welcome = (name) => ({ role: "ai", text: `Ask about ${name} vehicle regulations. Answers cite the regulation and clause they come from.` });
 
@@ -60,7 +61,19 @@ export default function AskAI() {
       <div className="aiLayout">
         <Card className="chat" title="Regulatory Assistant" sub={`Answers only from indexed ${countryName} regulations`}>
           <div className="messages">
-            {msgs.map((m, i) => (
+            {msgs.length === 1 && !busy && (
+              <div className="ai-empty">
+                <div className="ai-orb"><Icon name="ai" size={30} /></div>
+                <h3>Ask anything about {countryName} vehicle regulations</h3>
+                <p>Answers come from the clause-level text of the regulations, with the regulation and clause cited.
+                  Click a cited regulation to open it.</p>
+                <div className="ai-starters">
+                  {(ctx?.suggestions || []).slice(0, 4).map((s) => (
+                    <button key={s} type="button" onClick={() => ask(s)}><Icon name="ai" size={14} />{s}</button>))}
+                </div>
+              </div>
+            )}
+            {msgs.map((m, i) => (msgs.length === 1 && i === 0 && !busy) ? null : (
               <div key={i} className={`msg ${m.role}`}>
                 <div className="role">{m.role === "ai" ? (m.mode === "qwen" ? "REGULATORY AI" : "REGULATORY SEARCH") : "YOU"}</div>
                 {m.text}
@@ -75,7 +88,8 @@ export default function AskAI() {
                 {m.note && <div className="aitag" style={{ marginTop: 6 }}>✦ {m.note}</div>}
               </div>
             ))}
-            {busy && <div className="msg ai"><div className="role">REGULATORY AI</div>Searching the regulations…</div>}
+            {busy && <div className="msg ai"><div className="role">REGULATORY AI</div>
+              <span className="ai-typing" aria-label="Searching"><i /><i /><i /></span> Searching the regulations…</div>}
             <div ref={end} />
           </div>
           <div className="composer">
