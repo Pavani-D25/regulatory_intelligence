@@ -4,6 +4,7 @@ import { api, auth, docPath, familyPath, fileUrl, portal, regSummaryPdfUrl, setA
 import "./portal.css";
 import { Digest } from "./RegSummary";
 import ScheduleModal from "./ScheduleModal";
+import Icon, { NAV_ICON } from "./Icon";
 import { ago, Badge, fmt, fmtTime, YearFilter } from "./ui";
 import Select from "./Select";
 
@@ -506,11 +507,13 @@ export default function PortalLayout() {
           <div className="brand"><div className="brandmark">RI</div><div><strong>Regulatory Intelligence</strong><small>{countryName} · Automotive</small></div></div>
           <nav className="nav">
             {NAV.map(([p, icon, label]) => (
-              <button key={p} className={base === p ? "active" : ""} onClick={() => nav(p)} title={label}>{icon} <span>{label}</span></button>
+              <button key={p} className={base === p ? "active" : ""} onClick={() => nav(p)} title={label}>
+                {NAV_ICON[p] ? <Icon name={NAV_ICON[p]} /> : icon} <span>{label}</span></button>
             ))}
             <div className="navgroup">Tools</div>
             {TOOLS.map(([p, icon, label]) => (
-              <button key={p} className={base === p ? "active" : ""} onClick={() => nav(p)} title={label}>{icon} <span>{label}</span></button>
+              <button key={p} className={base === p ? "active" : ""} onClick={() => nav(p)} title={label}>
+                {NAV_ICON[p] ? <Icon name={NAV_ICON[p]} /> : icon} <span>{label}</span></button>
             ))}
           </nav>
           <div className="sidefoot">

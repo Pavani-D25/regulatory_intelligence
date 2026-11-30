@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import "@fontsource-variable/inter";
 import "./index.css";
 import PortalLayout from "./portal/PortalLayout";
 import Login from "./portal/Login";

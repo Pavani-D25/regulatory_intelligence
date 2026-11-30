@@ -1,5 +1,6 @@
 // Small building blocks in the approved design's vocabulary (pill, kpi, card, metric row, donut, ring).
 import { useEffect, useRef, useState } from "react";
+import Icon, { CORNER_ICON } from "./Icon";
 import Select from "./Select";
 
 const TONE = {
@@ -32,8 +33,9 @@ export function fmtTime(t) {
 }
 
 export function Kpi({ label, value, small, corner, tone = "" }) {
+  const icon = CORNER_ICON[corner];
   return (
-    <div className={`kpi ${tone}`}><div className="corner">{corner}</div><span className="label">{label}</span>
+    <div className={`kpi ${tone}`}><div className="corner">{icon ? <Icon name={icon} size={17} /> : corner}</div><span className="label">{label}</span>
       <strong>{value ?? "—"}</strong><small>{small}</small></div>
   );
 }
