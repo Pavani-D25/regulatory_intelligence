@@ -491,3 +491,32 @@ body { font-family: "Inter Variable", Inter, "Segoe UI", Arial, sans-serif; font
   .pf-panel { position: fixed; right: 8px; left: 8px; top: 64px; width: auto; }
 }
 @media (max-width: 760px) { .filterbar { grid-template-columns: 1fr; } .filterbar .sel-btn, .fb-domain { min-width: 0; width: 100%; } }
+
+/* motion: pages fade in; notifications (toast2) slide in with an icon and a timer bar */
+.pagefade { animation: pagefade .28s ease-out; }
+@keyframes pagefade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.toast2 { position: fixed; right: 22px; bottom: 22px; z-index: 200; display: flex; align-items: center; gap: 10px; min-width: 260px; max-width: min(420px, calc(100vw - 32px)); padding: 12px 14px 14px; background: #fff; color: #0f172a; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 16px 40px rgba(15, 23, 42, .18); font-size: 13px; font-weight: 550; opacity: 0; transform: translateY(12px) scale(.98); pointer-events: none; transition: opacity .2s, transform .2s; overflow: hidden; }
+.toast2.show { opacity: 1; transform: none; }
+.t2-icon { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #fff; }
+.toast2.ok .t2-icon { background: #16a34a; }
+.toast2.err .t2-icon { background: #dc2626; }
+.toast2.err { border-color: #fecaca; }
+.t2-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; transform-origin: left; animation: t2bar 3s linear forwards; }
+.toast2.ok .t2-bar { background: #22c55e; }
+.toast2.err .t2-bar { background: #ef4444; }
+@keyframes t2bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .pagefade, .t2-bar { animation: none; } .toast2 { transition: none; } }
+
+/* dashboard charts: bars grow in, hover tooltip and highlight; donut spins in; legend rows highlight */
+.chartbars .vbar { position: relative; transform-origin: bottom; animation: bargrow .55s cubic-bezier(.2, .8, .2, 1) both; transition: filter .15s, transform .15s; }
+@keyframes bargrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.chartbars .vbar:hover { filter: brightness(1.08) saturate(1.1); }
+.chartbars .vbar[data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; background: #0f172a; color: #fff; font-size: 11.5px; font-weight: 600; padding: 6px 9px; border-radius: 8px; box-shadow: 0 8px 20px rgba(15, 23, 42, .25); z-index: 5; pointer-events: none; }
+.chartbars .vbar[data-tip]:hover::before { content: ""; position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #0f172a; z-index: 5; }
+.chartbars { overflow: visible !important; }
+.donut { animation: donutin .7s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes donutin { from { transform: rotate(-90deg) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+.legendrow { border-radius: 8px; padding: 4px 6px; margin: 0 -6px; transition: background .15s; }
+.legendrow:hover { background: #f1f5f9; }
+@media (prefers-reduced-motion: reduce) { .chartbars .vbar, .donut { animation: none; } }
+.chartbars .vbar:hover { z-index: 20; }

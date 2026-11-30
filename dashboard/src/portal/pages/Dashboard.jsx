@@ -82,8 +82,9 @@ export default function Dashboard() {
             return (
               <div className="chartbars" style={{ gap, overflow: "hidden" }}>
                 {s.trend.map((m, i) => (
-                  <button key={m.ym} className="vbar" title={`${m.label}: ${m.n}`} onClick={() => lib(`month=${m.ym}`)}
-                    style={{ height: `${Math.max(3, (m.n / peak) * 100)}%`, minWidth: 0,
+                  <button key={m.ym} className="vbar" data-tip={`${m.label} · ${m.n} regulation${m.n === 1 ? "" : "s"} · click to list`}
+                    aria-label={`${m.label}: ${m.n}`} onClick={() => lib(`month=${m.ym}`)}
+                    style={{ height: `${Math.max(3, (m.n / peak) * 100)}%`, minWidth: 0, animationDelay: `${Math.min(i * 25, 600)}ms`,
                              borderRadius: count > 20 ? "3px 3px 0 0" : undefined }}>
                     {step === 1 && <b>{m.n}</b>}
                     <label style={{ whiteSpace: "nowrap" }}>{i % step === 0 || i === count - 1 ? m.label : ""}</label>

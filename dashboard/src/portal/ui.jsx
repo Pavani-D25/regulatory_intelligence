@@ -32,8 +32,27 @@ export function fmtTime(t) {
   return new Date(t).toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
 }
 
+// a number counting up from 0 when it first shows (or changes); other values are shown as they are
+function useCountUp(value, ms = 700) {
+  const target = typeof value === "number" && Number.isFinite(value) ? value : null;
+  const [shown, setShown] = useState(target === null ? value : 0);
+  useEffect(() => {
+    if (target === null || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setShown(value); return undefined; }
+    let raf; const start = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - start) / ms);
+      setShown(Math.round(target * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]); // eslint-disable-line react-hooks/exhaustive-deps
+  return target === null ? value : shown;
+}
+
 export function Kpi({ label, value, small, corner, tone = "" }) {
   const icon = CORNER_ICON[corner];
+  value = useCountUp(value);
   return (
     <div className={`kpi ${tone}`}><div className="corner">{icon ? <Icon name={icon} size={17} /> : corner}</div><span className="label">{label}</span>
       <strong>{value ?? "—"}</strong><small>{small}</small></div>

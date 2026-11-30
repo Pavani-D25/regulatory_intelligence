@@ -467,7 +467,14 @@ export default function PortalLayout() {
   const [toastMsg, setToastMsg] = useState("");
   const [q, setQ] = useState("");
   const searchRef = useRef(null);
-  const toast = useCallback((m) => { setToastMsg(m); setTimeout(() => setToastMsg(""), 2200); }, []);
+  // a notification: its kind from its wording (errors say failed / could not / an HTTP code), shown 3 s
+  const toastTimer = useRef(null);
+  const toast = useCallback((m) => {
+    clearTimeout(toastTimer.current);
+    setToastMsg(m);
+    toastTimer.current = setTimeout(() => setToastMsg(""), 3000);
+  }, []);
+  const toastKind = /fail|could not|error|cannot|^\d{3}:/i.test(toastMsg || "") ? "err" : "ok";
   // poll source / scheduler status every minute; when a sync has landed new data, every page reloads ("version")
   useEffect(() => {
     const load = () => portal.meta().then((m) => {
@@ -538,7 +545,7 @@ export default function PortalLayout() {
               <UserMenu user={user} toast={toast} />
             </div>
           </header>
-          <div className="content"><Outlet /></div>
+          <div className="content"><div key={base} className="pagefade"><Outlet /></div></div>
         </main>
       </div>
       <div className="portal"><Drawer id={drawer} onClose={closeDrawer} toast={toast} openReg={setDrawer} teams={meta?.teams} /></div>
@@ -547,7 +554,13 @@ export default function PortalLayout() {
           readOnly={user?.role !== "admin"} toast={toast}
           onSaved={() => { setVersion((v) => v + 1); portal.meta().then(setMeta).catch(() => {}); }} />
       </div>
-      <div className={`toast ${toastMsg ? "show" : ""}`}>{toastMsg}</div>
+      <div className={`toast2 ${toastKind}${toastMsg ? " show" : ""}`} role="status" aria-live="polite">
+        {toastMsg && <>
+          <span className="t2-icon" aria-hidden="true">{toastKind === "err" ? "✕" : "✓"}</span>
+          <span className="t2-text">{toastMsg}</span>
+          <span className="t2-bar" key={toastMsg + toastTimer.current} />
+        </>}
+      </div>
     </Ctx.Provider>
   );
 }
