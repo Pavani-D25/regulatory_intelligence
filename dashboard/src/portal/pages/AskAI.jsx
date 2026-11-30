@@ -103,7 +103,7 @@ export default function AskAI() {
             {!hist ? <Loading /> : (
               <div className="stack">
                 {hist.conversations.slice(0, 8).map((c) => (
-                  <button key={c.id} className={`taskitem ${c.id === conv ? "active" : ""}`} style={{ cursor: "pointer", background: c.id === conv ? "var(--blueSoft)" : "#fff", textAlign: "left" }}
+                  <button key={c.id} className={`taskitem ${c.id === conv ? "active" : ""}`} style={{ cursor: "pointer", background: c.id === conv ? "var(--blueSoft)" : "var(--surface)", textAlign: "left" }}
                     onClick={() => open(c.id)}>
                     <div className="itemmain"><div><strong style={{ fontSize: 12 }}>{(c.first_question || "—").slice(0, 70)}</strong>
                       <small>{c.questions} question{c.questions === 1 ? "" : "s"} · {ago(c.last_at || c.started_at)}</small></div></div>

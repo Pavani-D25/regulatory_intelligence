@@ -357,6 +357,12 @@ function UserMenu({ user, toast }) {
   const [open, setOpen] = useState(false);
   const [pw, setPw] = useState(null);
   const [lang, setLang] = useState(() => store.get("ri.lang") || "en");
+  const [theme, setTheme] = useState(() => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
+  const applyTheme = (t) => {
+    if (t === "dark") document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
+    store.set("ri.theme", t);
+    setTheme(t);
+  };
   const box = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
@@ -405,6 +411,15 @@ function UserMenu({ user, toast }) {
                   {lang === code && <span className="pf-check" aria-hidden="true">✓</span>}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="pf-sec">
+            <div className="pf-title"><span aria-hidden="true">🎨</span> Appearance</div>
+            <div className="pf-themes" role="radiogroup" aria-label="Appearance">
+              {[["light", "Light"], ["dark", "Dark"]].map(([t, label]) => (
+                <button key={t} type="button" role="radio" aria-checked={theme === t} className={`pf-theme${theme === t ? " on" : ""}`}
+                  onClick={() => applyTheme(t)}><span className={`pf-swatch ${t}`} />{label}</button>))}
             </div>
           </div>
 

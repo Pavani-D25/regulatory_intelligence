@@ -3,6 +3,12 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import "@fontsource-variable/inter";
 import "./index.css";
+
+// the saved appearance (profile › Appearance), applied before the first paint: no white flash in dark mode
+try {
+  const theme = localStorage.getItem("ri.theme");
+  if (theme === "dark") document.documentElement.dataset.theme = "dark";
+} catch { /* storage blocked: light theme */ }
 import PortalLayout from "./portal/PortalLayout";
 import Login from "./portal/Login";
 import Dashboard from "./portal/pages/Dashboard";
