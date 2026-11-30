@@ -583,3 +583,20 @@ def test_detail_has_digest_and_a_real_summary(client):
     d = client.get(f"/portal/regulations/{cid}/detail").json()
     assert d["digest"]["overview"].startswith(cid) and isinstance(d["digest"]["sections"], list)
     assert len(d["summary"]) >= 40  # the AI summary or the overview, never a bare title line
+
+
+def test_schedule_endpoint_round_trip(client):
+    before = {s["code"]: s["schedule"] for s in client.get("/portal/admin").json()["sources"] if s["crawler"]}
+    code = next(iter(before))
+    try:
+        r = client.put("/portal/admin/schedule", json={"source": code, "mode": "daily", "time": "03:15"}).json()
+        assert r["updated"] == 1 and r["label"] == "daily at 03:15"
+        row = next(s for s in client.get("/portal/admin").json()["sources"] if s["code"] == code)
+        assert row["schedule_label"] == "daily at 03:15" and row["next_due"]
+        assert (
+            client.put("/portal/admin/schedule", json={"source": code, "mode": "daily", "time": "3pm"}).status_code
+            == 400
+        )
+        assert client.put("/portal/admin/schedule", json={"source": "NOPE", "mode": "manual"}).status_code == 400
+    finally:
+        client.put("/portal/admin/schedule", json={"source": code, **before[code]})

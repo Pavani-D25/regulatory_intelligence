@@ -261,3 +261,22 @@
 .ref-head span { font-weight: 400; color: #64748b; }
 .sourceitem.ref { background: #f8fafc; }
 .sourceitem.ref strong { color: #475569; }
+
+/* Admin › Scraping schedule (portal/ScheduleModal.jsx) */
+.sm-modal { position: fixed; z-index: 70; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 40px); display: flex; flex-direction: column; background: #fff; border-radius: 14px; box-shadow: 0 24px 60px rgba(15, 23, 42, .28); }
+.sm-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }
+.sm-head h2 { margin: 0 0 4px; font-size: 18px; }
+.sm-head .sub { margin: 0; font-size: 12.5px; }
+.sm-all { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 20px; background: #f8fafc; border-bottom: 1px solid var(--line); }
+.sm-all strong { font-size: 13px; }
+.sm-list { overflow-y: auto; padding: 8px 20px; }
+.sm-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #f1f5f9; }
+.sm-row.changed { background: #fffbeb; margin: 0 -20px; padding: 10px 20px; }
+.sm-name { display: flex; flex-direction: column; gap: 2px; min-width: 220px; flex: 1; }
+.sm-name strong { font-size: 13px; }
+.sm-name small { color: #64748b; font-size: 11.5px; }
+.sm-when { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sm-when .sel-btn { min-width: 150px; }
+.sm-time { width: 110px; padding: 8px 9px; }
+.sm-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--line); }
+@media (max-width: 640px) { .sm-when .sel-btn { min-width: 120px; } }

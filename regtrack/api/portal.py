@@ -21,6 +21,7 @@ from __future__ import annotations
 import csv
 import html
 import io
+import json
 import re
 import threading
 from datetime import date, datetime, timedelta
@@ -28,7 +29,7 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import Response
 
-from regtrack import country, kpi, segments
+from regtrack import country, kpi, schedule, segments
 from regtrack.api import sql as S
 from regtrack.api.params import YEAR, CountryParam, resolve_country, variant_sql, view_label, view_sql
 from regtrack.db import Jsonb, connect
@@ -1674,7 +1675,9 @@ def admin(cc: CountryParam = None) -> dict:
         sources = _rows(
             conn,
             f"""SELECT s.code, s.name, s.base_url, s.schedule_hours, s.last_run_at, s.last_status,
-                   (SELECT count(*) FROM raw_ingestion_records f WHERE f.source_id=s.id) AS sightings
+                   (SELECT count(*) FROM raw_ingestion_records f WHERE f.source_id=s.id) AS sightings,
+                   (SELECT x.config FROM sources x WHERE x.id=s.id) AS config,
+                   (SELECT x.sync_frequency_minutes FROM sources x WHERE x.id=s.id) AS frequency_minutes
                    FROM {S.sources(cc)} s ORDER BY s.id""",
         )
         runs = _rows(
@@ -1707,12 +1710,15 @@ def admin(cc: CountryParam = None) -> dict:
         s["reference_reason"] = (
             None if s["crawler"] or s["code"] == "LOCAL_SEED" else REFERENCE_REASON.get(s["code"], REFERENCE_DEFAULT)
         )
-        s["next_due"] = (
-            s["last_run_at"] + timedelta(hours=min(s["schedule_hours"], 6))
-            if s["crawler"] and s["last_run_at"] and s["schedule_hours"]
-            else None
+        # when it is collected (Admin › Scraping schedule, regtrack/schedule.py)
+        sch = schedule.of(s.pop("config"), s.pop("frequency_minutes")) if s["crawler"] else None
+        s["schedule"] = sch
+        s["schedule_label"] = schedule.label(sch) if sch else None
+        s["next_due"] = schedule.next_run(sch, s["last_run_at"], now) if sch else None
+        period = schedule.minutes(sch) if sch else 0
+        s["overdue"] = bool(
+            period and (s["last_run_at"] is None or now - s["last_run_at"] > timedelta(minutes=period + 30))
         )
-        s["overdue"] = bool(s["crawler"] and (s["next_due"] is None or s["next_due"] < now - timedelta(minutes=30)))
     for r in runs:
         st = r["stats"] or {}
         r["documents"] = st.get("seen", st.get("files", 0))
@@ -1732,6 +1738,7 @@ def admin(cc: CountryParam = None) -> dict:
         "settings": {k: v for k, v in settings.items() if k not in ("scheduler_heartbeat", "v4b_switch_verified")},
         "sync": _sync_state,
         "syncable": ["ALL"] + [s["code"] for s in sources if s["crawler"]],
+        "schedule_options": {"hours": list(schedule.HOURS), "weekdays": list(schedule.WEEKDAYS), "timezone": "IST"},
         "scheduler": scheduler_status(settings),
         "impact_rule": IMPACT_RULE,
     }
@@ -1765,6 +1772,34 @@ def put_settings(body: dict = Body(...)) -> dict:
                 S.put_setting(conn, k, str(v))
         conn.commit()
     return {"ok": True}
+
+
+@router.put("/admin/schedule")
+def set_schedule(body: dict = Body(...)) -> dict:
+    """Admin › Scraping schedule: when one source (or ALL of the country's collected sources) is collected:
+    {source, mode: interval|daily|weekly|manual, hours, time 'HH:MM', weekday}. The scheduler re-reads it within
+    2 minutes; manual runs (Sync) are not affected."""
+    from regtrack.scheduler import crawlers
+
+    cc = resolve_country(body.get("country"))
+    mods = list(crawlers(cc))
+    code = body.get("source") or "ALL"
+    if code != "ALL" and code not in mods:
+        raise HTTPException(400, "not a collected source of this country")
+    try:
+        sch = schedule.validate(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    codes = mods if code == "ALL" else [code]
+    with connect() as conn:
+        n = conn.execute(
+            """UPDATE sources SET config = coalesce(config, '{}'::jsonb) || jsonb_build_object('schedule', %s::jsonb),
+                                  sync_frequency_minutes = %s
+               WHERE code = ANY(%s)""",
+            (json.dumps(sch), schedule.minutes(sch), codes),
+        ).rowcount
+        conn.commit()
+    return {"updated": n, "schedule": sch, "label": schedule.label(sch)}
 
 
 @router.post("/admin/sync")

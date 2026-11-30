@@ -4,6 +4,7 @@ import useLoad from "../../useLoad";
 import { usePortal } from "../PortalLayout";
 import { ago, Badge, Card, ErrorBox, fmtTime, Kpi, Loading } from "../ui";
 import Select from "../Select";
+import ScheduleModal from "../ScheduleModal";
 
 export default function Admin() {
   const [tick, setTick] = useState(0);
@@ -11,6 +12,7 @@ export default function Admin() {
   const { data, error, loading } = useLoad(() => portal.admin(), [tick, version]);
   const [s, setS] = useState(null);
   const [src, setSrc] = useState("ALL");
+  const [plan, setPlan] = useState(false);
   useEffect(() => { if (data) setS(data.settings); }, [data]);
   useEffect(() => {
     if (!data?.sync?.running) return undefined;
@@ -31,9 +33,12 @@ export default function Admin() {
   const schLabel = !sch.auto_sync ? "Paused" : sch.alive ? "Running" : "Not running";
   return (
     <section className="view">
+      <ScheduleModal open={plan} onClose={() => setPlan(false)} sources={data.sources} options={data.schedule_options}
+        onSaved={() => setTick((t) => t + 1)} toast={toast} />
       <div className="pagehead">
         <div><h1>Admin</h1><p>Sources and ingestion jobs.</p></div>
         <div className="actions">
+          <button className="btn secondary" onClick={() => setPlan(true)}>⏱ Scraping schedule</button>
           <Select className="select" value={src} onChange={(e) => setSrc(e.target.value)}>{data.syncable.map((c) => <option key={c} value={c}>{c === "ALL" ? "ALL sources" : c}</option>)}</Select>
           <button className="btn primary" disabled={!!data.sync.running} onClick={sync}>{!data.sync.running ? (src === "ALL" ? "Sync All Sources" : "Run Source Sync")
             : data.sync.step === "pipeline" ? "Processing new files…"
@@ -44,7 +49,7 @@ export default function Admin() {
         <Kpi label="Connected Sources" value={`${k.connected}/${k.sources}`} small={`Collected automatically, last run ok or partial${k.reference ? ` · ${k.reference} reference site${k.reference > 1 ? "s" : ""}` : ""}`} corner="⇄" />
         <Kpi label="Job Success" value={k.success_pct != null ? `${k.success_pct}%` : "—"} small={`Last 30 days · ${k.partial_runs} partial`} corner="✓" tone="green" />
         <Kpi label="Data Warnings" value={k.warnings} small="Open OCR / schema / identity flags" corner="!" tone="amber" />
-        <Kpi label="Auto-sync (every 6 h)" value={schLabel} tone={sch.alive && sch.auto_sync ? "green" : "red"} corner="⏱"
+        <Kpi label="Auto-sync" value={schLabel} tone={sch.alive && sch.auto_sync ? "green" : "red"} corner="⏱"
           small={`heartbeat ${sch.heartbeat ? ago(sch.heartbeat) : "never"} · last sync ${k.last_sync_min != null ? (k.last_sync_min < 120 ? `${k.last_sync_min} min` : `${Math.round(k.last_sync_min / 60)} h`) + " ago" : "—"}`} />
       </div>
       <div>{/* was className="grid2": two columns while Monitoring Configuration was shown */}
@@ -54,7 +59,7 @@ export default function Admin() {
               <div key={x.code} className="sourceitem">
                 <div className="itemmain"><span className="dot" style={{ background: x.last_status === "ok" ? "#22c55e" : x.last_status === "partial" ? "#f59e0b" : "#cbd5e1" }} />
                   <div><strong style={{ fontSize: 12 }}>{x.name}</strong>
-                    <small>{x.code} · {x.crawler ? `every ${Math.min(x.schedule_hours, 6)} h` : "one-time import"} · {x.sightings} files seen · last run {x.last_run_at ? fmtTime(x.last_run_at) : "never"}
+                    <small>{x.code} · {x.crawler ? x.schedule_label : "one-time import"} · {x.sightings} files seen · last run {x.last_run_at ? fmtTime(x.last_run_at) : "never"}
                       {x.next_due && <> · next due {fmtTime(x.next_due)}</>}</small></div></div>
                 <span style={{ display: "flex", gap: 5 }}>{x.overdue && <Badge v="overdue" tone="red" />}<Badge v={x.last_status || "not run"} tone={x.last_status ? undefined : "blue"} /></span>
               </div>

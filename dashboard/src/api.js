@@ -135,6 +135,7 @@ export const portal = {
   admin: () => get("/portal/admin"),
   saveSettings: (body) => send("PUT", "/portal/settings", body),
   sync: (source) => send("POST", "/portal/admin/sync", { source }),
+  setSchedule: (body) => send("PUT", "/portal/admin/schedule", body),
   requirements: (segment) => get("/portal/requirements", { segment }),
 };
 // summary PDFs: inline = shown in the Reports preview, otherwise downloaded; f = { year, variant } as groupSummary

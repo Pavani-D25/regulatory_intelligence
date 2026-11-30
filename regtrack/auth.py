@@ -145,7 +145,7 @@ def set_password(user_id: int, password: str) -> None:
 # paths anyone may call; everything else needs a signed-in user
 PUBLIC = {"/health", "/auth/login", "/auth/logout"}
 # writes that need an admin (user and team management, settings, source syncs); other writes need an editor
-ADMIN_PREFIXES = ("/portal/users", "/portal/teams", "/portal/settings", "/portal/admin/sync")
+ADMIN_PREFIXES = ("/portal/users", "/portal/teams", "/portal/settings", "/portal/admin/sync", "/portal/admin/schedule")
 
 
 def needed_role(method: str, path: str) -> str | None:
