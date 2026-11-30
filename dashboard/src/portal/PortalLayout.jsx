@@ -575,14 +575,19 @@ export default function PortalLayout() {
               <div className="search">⌕ <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search regulation, category, topic…  ( / )"
                 onKeyDown={(e) => { if (e.key === "Enter" && q.trim()) { nav(`/regulations?q=${encodeURIComponent(q.trim())}`); e.target.blur(); } }} /></div>
               <Bell version={version} openReg={setDrawer} />
-              <Select className="select" value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country">
-                {COUNTRIES.map(([c, name]) => <option key={c} value={c}>{name}</option>)}
-              </Select>
-              <YearFilter value={year} years={meta?.years || []} onChange={setYear} />
-              <Select className="select" value={variant} onChange={(e) => setVariant(e.target.value)} aria-label="Powertrain"
-                title="Show regulations specific to this powertrain on every page (general rules for all vehicles are not listed)">
-                {VARIANTS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-              </Select>
+              <div className={`fgroup${year || variant ? " active" : ""}`} role="group" aria-label="Filters for every page">
+                <span className="fg-item" title="Country"><span className="fg-ico">🌐</span>
+                  <Select className="select" value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country">
+                    {COUNTRIES.map(([c, name]) => <option key={c} value={c}>{name}</option>)}
+                  </Select></span>
+                <span className={`fg-item${year ? " on" : ""}`}><span className="fg-ico">📅</span>
+                  <YearFilter value={year} years={meta?.years || []} onChange={setYear} /></span>
+                <span className={`fg-item${variant ? " on" : ""}`}><span className="fg-ico">⚡</span>
+                  <Select className="select" value={variant} onChange={(e) => setVariant(e.target.value)} aria-label="Powertrain"
+                    title="Show regulations specific to this powertrain on every page (general rules for all vehicles are not listed)">
+                    {VARIANTS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                  </Select></span>
+              </div>
               <UserMenu user={user} toast={toast} />
             </div>
           </header>

@@ -5,6 +5,9 @@ import useLoad from "../../useLoad";
 import { usePortal } from "../PortalLayout";
 import { ago, Badge, Card, Donut, ErrorBox, fmt, Kpi, Loading, MetricRows, OfficialId, SegmentPicker, segmentLabel } from "../ui";
 import Select from "../Select";
+import Icon from "../Icon";
+
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
 
 export default function Dashboard() {
   const { version, countryName, country } = usePortal();
@@ -16,7 +19,7 @@ export default function Dashboard() {
   const { data: s, error, loading } = useLoad(
     () => portal.summary({ trend_view: range.view, trend_from: range.from || undefined, trend_to: range.to || undefined, segment }),
     [version, range.view, range.from, range.to, segment]);
-  const { openReg, meta } = usePortal();
+  const { openReg, meta, user } = usePortal();
   const nav = useNavigate();
   if (loading && !s) return <Loading />;
   if (error) return <ErrorBox error={error} />;
@@ -27,16 +30,18 @@ export default function Dashboard() {
   const lib = (q = "") => nav(`/regulations${[q, seg].filter(Boolean).length ? "?" + [q, seg].filter(Boolean).join("&") : ""}`);
   return (
     <section className="view">
-      <div className="pagehead">
-        <div><h1>Regulatory Overview</h1>
+      <div className="pagehead dashhero">
+        <div><div className="dh-greet">{greeting()}{user?.name ? `, ${user.name.split(/\s+/)[0]}` : ""} · {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</div>
+          <h1>Regulatory Overview</h1>
           <p>Live view of {countryName} vehicle regulations from {meta ? `${meta.sources_total} monitored sources` : "the monitored sources"} for {segment ? segmentLabel(segment) : (meta?.categories || []).map((c) => c.code).join(", ")}.</p></div>
         <div className="actions">
           <button className="btn primary" onClick={() => nav("/reports")}>Generate Report</button>
           {/* <button className="btn primary" onClick={() => nav("/changes")}>Review Changes</button>  Change Monitor: hidden */}
         </div>
       </div>
-      <Card>
+      <Card className="segcard">
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <span className="seg-ico"><Icon name="vehicle" size={17} /></span>
           <strong style={{ fontSize: 13 }}>Vehicle segment</strong>
           <SegmentPicker tree={meta?.segments} value={segment} onChange={setSegment} />
           {segment && <button className="btn ghost" onClick={() => setSegment("")}>Clear</button>}

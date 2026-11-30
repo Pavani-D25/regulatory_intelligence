@@ -59,11 +59,21 @@ export function Kpi({ label, value, small, corner, tone = "" }) {
   );
 }
 
+// a card heading's icon, from its title (cards with no matching title keep a plain heading)
+const CARD_ICON = [
+  [/trend|change/i, "activity"], [/severity|impact|distribution/i, "impact"], [/categor|vehicle/i, "vehicle"],
+  [/deadline|upcoming|date|schedule/i, "clock"], [/source|connect|sync|collection/i, "layers"], [/report|preview|download/i, "reports"],
+  [/register|regulation|library|famil|document/i, "regulations"], [/user|account|team/i, "team"], [/assistant|history|conversation/i, "ai"],
+  [/topic|area|domain/i, "template"], [/timeline|version/i, "versions"], [/setting|admin|config/i, "admin"],
+];
+const cardIcon = (title) => (typeof title === "string" ? (CARD_ICON.find(([rx]) => rx.test(title)) || [])[1] : null);
+
 export function Card({ title, sub, right, children, className = "", style }) {
   return (
     <div className={`card ${className}`} style={style}>
       {(title || right) && (
-        <div className="cardhead"><div>{title && <h2>{title}</h2>}{sub && <div className="sub">{sub}</div>}</div>{right}</div>
+        <div className="cardhead">{cardIcon(title) && <span className="ch-ico"><Icon name={cardIcon(title)} size={16} /></span>}
+          <div style={{ flex: 1, minWidth: 0 }}>{title && <h2>{title}</h2>}{sub && <div className="sub">{sub}</div>}</div>{right}</div>
       )}
       {children}
     </div>

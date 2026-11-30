@@ -114,13 +114,15 @@ export default function Regulations() {
           <thead><tr>{COLS.map(([key, label]) => head(key, label))}</tr></thead>
           <tbody>{shown.map((r) => (
             <tr key={r.canonical_id} className="click" onClick={() => openReg(r.canonical_id)}>
-              <td><OfficialId id={r.canonical_id} /></td>
+              <td><span className="rg-id"><OfficialId id={r.canonical_id} /></span></td>
               <td className="wrap"><span className="clamp2" title={r.name}>{r.name}</span>
                 {r.subtitle && <span className="sub" style={{ display: "block", margin: "2px 0 0" }}>{r.subtitle}</span>}
                 {r.doc_status === "superseded" && <Badge v="Superseded" tone="blue" />}</td>
-              <td>{r.region || "—"}</td><td>{r.authority}</td><td className="wrap" style={{ minWidth: 120 }}>{r.domain}</td><td>{fmt(r.effective)}</td>
-              <td><Badge v={r.impact} /></td>
-              <td style={{ whiteSpace: "nowrap" }} title="Impact KPI score (0-100): weighted criteria, open the row for the breakdown"><b>{r.kpi_score ?? "—"}</b> <Badge v={r.kpi_band} /></td>
+              <td>{r.region ? <span className="rg-cats">{String(r.region).split(/,\s*/).map((c) => <span key={c} className="rg-cat">{c}</span>)}</span> : "—"}</td><td>{r.authority}</td><td className="wrap" style={{ minWidth: 120 }}>{r.domain}</td><td>{fmt(r.effective)}</td>
+              <td><span className={`rg-impact ${String(r.impact || "").toLowerCase()}`}><i />{r.impact || "—"}</span></td>
+              <td style={{ whiteSpace: "nowrap" }} title="Impact KPI score (0-100): weighted criteria, open the row for the breakdown">{r.kpi_score == null ? "—" : (
+                <span className="rg-kpi"><span className="rg-kpibar"><i style={{ width: `${Math.max(4, Math.min(100, r.kpi_score))}%` }}
+                  className={r.kpi_score >= 70 ? "hi" : r.kpi_score >= 40 ? "mid" : "lo"} /></span><b>{r.kpi_score}</b></span>)}</td>
               <td><Badge v={r.status} /></td>
             </tr>))}
             {!rows.length && <tr><td colSpan={9} className="empty">No regulations match these filters.</td></tr>}

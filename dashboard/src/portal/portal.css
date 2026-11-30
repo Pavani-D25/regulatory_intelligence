@@ -629,3 +629,63 @@ html[data-theme="dark"] { --ink: #f1f5f9; }
 /* the closed regulation panel sits fully off-screen (it is 560 px wide) and is hidden, shadow included */
 .drawer { right: -600px; visibility: hidden; transition: right .25s, visibility 0s linear .25s; }
 .drawer.open { right: 0; visibility: visible; transition: right .25s, visibility 0s; }
+
+/* regulations register: ID chip, category chips, impact dot, KPI bar, tighter rows */
+.rg-id .mono { display: inline-block; background: #f1f5f9; border: 1px solid #e2e8f0; color: #1e293b; padding: 3px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.rg-cats { display: flex; flex-wrap: wrap; gap: 4px; }
+.rg-cat { background: #eef2ff; color: #4338ca; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+.rg-impact { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.rg-impact i { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; box-shadow: 0 0 0 3px rgba(148, 163, 184, .2); }
+.rg-impact.high i { background: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, .18); }
+.rg-impact.medium i { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, .2); }
+.rg-impact.low i { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .2); }
+.rg-kpi { display: inline-flex; align-items: center; gap: 8px; }
+.rg-kpibar { width: 64px; height: 7px; border-radius: 99px; background: #e2e8f0; overflow: hidden; }
+.rg-kpibar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #60a5fa, #2563eb); }
+.rg-kpibar i.mid { background: linear-gradient(90deg, #fbbf24, #f59e0b); }
+.rg-kpibar i.hi { background: linear-gradient(90deg, #f87171, #dc2626); }
+.rg-kpi b { font-size: 12.5px; min-width: 20px; }
+.portal tbody tr.click td { padding-top: 11px; padding-bottom: 11px; }
+.portal tbody tr.click { transition: background .12s, box-shadow .12s; }
+.portal tbody tr.click:hover td:first-child { box-shadow: inset 3px 0 0 #2563eb; }
+html[data-theme="dark"] .rg-id .mono { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+html[data-theme="dark"] .rg-cat { background: rgba(99, 102, 241, .18); color: #c7d2fe; }
+html[data-theme="dark"] .rg-kpibar { background: #1e293b; }
+
+/* dashboard: welcome hero and the vehicle segment card */
+.dashhero { position: relative; padding: 22px 24px; border-radius: 18px; margin-bottom: 18px; overflow: hidden;
+  background: radial-gradient(120% 140% at 100% 0%, rgba(96, 165, 250, .35) 0%, transparent 55%), linear-gradient(135deg, #0f172a 0%, #1e3a8a 70%, #2563eb 100%); color: #fff; box-shadow: 0 12px 32px rgba(30, 58, 138, .25); }
+.dashhero::after { content: ""; position: absolute; right: -40px; bottom: -60px; width: 220px; height: 220px; border-radius: 50%; border: 28px solid rgba(255, 255, 255, .06); pointer-events: none; }
+.dashhero h1 { color: #fff !important; margin-top: 4px; }
+.dashhero p { color: #c7d2fe !important; }
+.dh-greet { font-size: 12.5px; font-weight: 600; color: #93c5fd; letter-spacing: .01em; }
+.dashhero .actions { position: relative; z-index: 1; }
+.dashhero .btn.primary { background: #fff; color: #1d4ed8; box-shadow: 0 6px 16px rgba(0, 0, 0, .18); }
+.dashhero .btn.primary:hover { background: #eff6ff; }
+.segcard .seg-ico, .ch-ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: #eff6ff; color: #2563eb; flex: none; }
+.cardhead { gap: 10px; align-items: flex-start; }
+.ch-ico { margin-top: 1px; }
+
+/* header: country / year / powertrain as one grouped filter bar */
+.fgroup { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 2px rgba(15, 23, 42, .04); transition: border-color .15s, box-shadow .15s; }
+.fgroup.active { border-color: #93c5fd; box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+.fg-item { display: inline-flex; align-items: center; gap: 2px; padding-left: 8px; border-radius: 9px; position: relative; }
+.fg-item + .fg-item::before { content: ""; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
+.fg-item.on { background: #eff6ff; }
+.fg-ico { font-size: 13px; line-height: 1; opacity: .85; }
+.fgroup .select, .fgroup .sel-btn, .fgroup .yf-btn { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+html[data-theme="dark"] .fg-item.on { background: rgba(59, 130, 246, .14); }
+html[data-theme="dark"] .ch-ico, html[data-theme="dark"] .segcard .seg-ico { background: rgba(59, 130, 246, .16); color: #93c5fd; }
+html[data-theme="dark"] .dashhero { background: radial-gradient(120% 140% at 100% 0%, rgba(96, 165, 250, .25) 0%, transparent 55%), linear-gradient(135deg, #0b1120 0%, #1e3a8a 75%, #1d4ed8 100%); }
+@media (max-width: 700px) { .fgroup { flex-wrap: wrap; width: 100%; } .dashhero { padding: 18px; } }
+/* register fit: compact KPI bar, categories two per row, ID chip slimmer; status never clipped */
+.rg-kpibar { width: 40px; }
+.rg-kpi { gap: 6px; }
+.rg-cats { min-width: 64px; max-width: 92px; }
+.rg-id .mono { padding: 2px 6px; font-size: 11px; }
+.portal tbody tr.click td { padding-left: 8px; padding-right: 8px; }
+.portal tbody tr.click td .pill { white-space: nowrap; }
+.fgroup { box-sizing: border-box; max-width: 100%; }
+.legendrow { margin: 0; }
+.legend { min-width: 0; flex: 1; }
+@media (max-width: 520px) { .donutwrap { flex-direction: column; align-items: stretch; } .donutwrap .donut { align-self: center; } }
