@@ -541,7 +541,7 @@ def deterministic(
             cols["effective_date"] = date.fromisoformat(eff)
         about = " ".join(x for x in (f.get("title"), f.get("products"), f.get("description")) if x)
         cats = wto.categories(about)
-        if not cats and re.search(r"\bmotor vehicles?\b|\bvehicles?\b", about, re.I):
+        if not cats and wto.about_vehicles(about):
             cats = ["ALL"]  # names vehicles but no category: all motor vehicles (CLAUDE.md)
         text_for_tags = about + " " + " ".join(f.get("relevant_documents") or [])
         conf["subject"] = 0.9 if cols["subject"] else 0.0

@@ -16,7 +16,7 @@ BROWSER_SOURCES = {"ARAI_AIS", "TH_TISI_MANDATORY"}  # crawled with the headless
 
 def probe_url(code: str) -> str | None:
     """The page or API a source's crawl starts from; None for sources that read a local folder."""
-    from regtrack.sources import arai, egazette, indiacode, malaysia, morth, thailand_eping, thailand_tisi
+    from regtrack.sources import arai, egazette, indiacode, malaysia, morth, thailand_tisi, wto_eping
 
     if code.endswith("_LOCAL"):
         return None
@@ -26,7 +26,8 @@ def probe_url(code: str) -> str | None:
         "EGAZETTE": egazette.HOME,
         "INDIACODE": indiacode.BASE,
         "TH_TISI_MANDATORY": thailand_tisi.URL,
-        "TH_EPING_TBT": f"{thailand_eping.SEARCH}?language=1&domainIds=1&countryIds=C764&page=1&pageSize=1",
+        "TH_EPING_TBT": f"{wto_eping.SEARCH}?language=1&domainIds=1&countryIds=C764&page=1&pageSize=1",
+        "MY_EPING_TBT": f"{wto_eping.SEARCH}?language=1&domainIds=1&countryIds=C458&page=1&pageSize=1",
     }
     if code in fixed:
         return fixed[code]

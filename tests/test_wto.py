@@ -1,7 +1,7 @@
-"""WTO ePing TBT notifications for Thailand (regtrack/pipeline/wto.py, regtrack/sources/thailand_eping.py)."""
+"""WTO ePing TBT notifications for Thailand (regtrack/pipeline/wto.py, regtrack/sources/wto_eping.py)."""
 
 from regtrack.pipeline import wto
-from regtrack.sources import thailand_eping
+from regtrack.sources import wto_eping
 
 REGULAR = """G/TBT/N/THA/797 21 October 2025 (25-6798) Page: 1 / 2 Committee on Technical Barriers to Trade Original: English
 NOTIFICATION
@@ -138,6 +138,19 @@ def test_vehicle_filter_and_listing():
     }
     food = {**car, "title": "<p>Flavoured milk</p>", "icsCodes": [{"code": "67.100.10"}], "productsFreeText": "Milk"}
     assert wto.is_vehicle(car) and not wto.is_vehicle(food)
-    lst = thailand_eping.to_listing(car)
+    lst = wto_eping.to_listing(car)
     assert lst.item_id == "G/TBT/N/THA/797" and lst.listing_date.isoformat() == "2025-10-21"
     assert lst.url == "https://docs.wto.org/dol2fe/Pages/SS/directdoc2.aspx?filename=t:/g/tbtn25/tha797.docx"
+
+
+def test_members_and_what_counts_as_vehicles():
+    # one ePing source per member: its ePing country id and the member code its symbols carry
+    assert wto.MEMBERS["TH_EPING_TBT"][:2] == ("C764", "THA")
+    assert wto.MEMBERS["MY_EPING_TBT"][:2] == ("C458", "MYS")
+    assert wto_eping.params("MY_EPING_TBT")["countryIds"] == "C458"
+    # phone equipment "vehicle-mounted" and the HS 87 heading in a toys list are no vehicle regulations
+    assert not wto.about_vehicles("IMT-2020 user equipment: handheld, portable and vehicle-mounted equipment")
+    assert not wto.about_vehicles("Toys (HS: 87) Vehicles other than railway or tramway rolling-stock, parts")
+    # vehicles, or automotive parts, are
+    assert wto.about_vehicles("Road Transport Act 1987, Motor Vehicles (Construction and Use) (Amendment) Rules")
+    assert wto.about_vehicles("Specification for Plastic Lenses for Automotive Lamps")

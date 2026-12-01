@@ -316,11 +316,13 @@ def classify(ctx: FileCtx, notif_identity=None, ais_identity=None) -> ClassResul
             f"hand-saved Thai document ({k or 'kind not recognised'})",
         )
 
-    # ---- Thailand: a WTO TBT notification from ePing (the crawler downloads the vehicle-related ones only)
-    if any(x.get("source") == wto.SOURCE for x in ctx.listings):
+    # ---- Thailand / Malaysia: a WTO TBT notification from ePing (the crawler downloads the vehicle-related ones only)
+    eping = next((x["source"] for x in ctx.listings if x.get("source") in wto.MEMBERS), None)
+    if eping:
+        _, own, member = wto.MEMBERS[eping]
         allt = full_text(ctx.pages)
         sym = wto.symbol_of(allt) or {}
-        if sym.get("member") and sym["member"] != "THA":  # ePing linked another member's document (seen: JPN/544)
+        if sym.get("member") and sym["member"] != own:  # ePing linked another member's document (seen: JPN/544)
             return ClassResult(
                 DocClass.OFF_TOPIC,
                 "final",
@@ -328,13 +330,13 @@ def classify(ctx: FileCtx, notif_identity=None, ais_identity=None) -> ClassResul
                 rel,
                 None,
                 "rules",
-                f"WTO notification of another member ({sym['canonical_id']}), listed under Thailand",
+                f"WTO notification of another member ({sym['canonical_id']}), listed under {member}",
             )
         f = wto.fields(allt)
         return ClassResult(
             DocClass.WTO_TBT_NOTIFICATION,
             wto.status_of(f),
-            f.get("agency") or "WTO TBT notification (Thailand)",
+            f.get("agency") or f"WTO TBT notification ({member})",
             rel,
             None,
             "rules",

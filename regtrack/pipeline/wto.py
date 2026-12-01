@@ -14,7 +14,11 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 
-SOURCE = "TH_EPING_TBT"
+# an ePing source -> (ePing country id, the WTO member code in its symbols, the member's name)
+MEMBERS = {
+    "TH_EPING_TBT": ("C764", "THA", "Thailand"),  # migration 0027
+    "MY_EPING_TBT": ("C458", "MYS", "Malaysia"),  # migration 0029
+}
 SYMBOL = re.compile(r"G\s*/\s*TBT\s*/\s*N\s*/\s*([A-Z]{3})\s*/\s*(\d{1,4})((?:\s*/\s*(?:Rev|Add|Corr|Suppl)\.\s*\d+)*)")
 OLD_SYMBOL = re.compile(
     r"G\s*/\s*TBT\s*/\s*(Notif\.\s*\d{2}|10\.7\s*/\s*N)\s*[/.]\s*(\d{1,4})((?:\s*/\s*(?:Rev|Add|Corr|Suppl)\.\s*\d+)*)"
@@ -34,6 +38,17 @@ VEHICLE_WORDS = re.compile(
     r"child restraint|traction batter\w*|REESS|wheels?)\b",
     re.I,
 )
+# "vehicles" that do not make a notification about vehicles: radio / phone equipment "vehicle-mounted" (Malaysia's
+# IMT-2020 user equipment, G/TBT/N/MYS/110) and the HS chapter 87 heading quoted by product lists (toys, G/TBT/N/MYS/15)
+NOT_VEHICLE = re.compile(r"vehicle-mounted|vehicles? other than railway(?: or tramway)?(?: rolling[- ]stock)?", re.I)
+# a notification naming vehicles (or automotive parts) but no category applies to all motor vehicles (CLAUDE.md)
+ANY_VEHICLE = re.compile(r"\bmotor vehicles?\b|\bvehicles?\b|\bautomotive\b", re.I)
+
+
+def about_vehicles(text: str) -> bool:
+    return bool(ANY_VEHICLE.search(NOT_VEHICLE.sub(" ", text)))
+
+
 VEHICLE_HS = ("87", "4011", "4012", "4013", "8507", "8512", "8708", "8714", "7007", "9401.20")
 
 

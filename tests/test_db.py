@@ -32,7 +32,7 @@ def test_seed_vocab(conn):
     assert by_country == {
         "IN": 6,
         "TH": 10,
-        "MY": 8,
+        "MY": 9,
     }  # 0001 seed + 0005 Thai + 0017/0019 Malaysian + 0020 local imports + 0027 ePing
     assert conn.execute("SELECT extversion FROM pg_extension WHERE extname='vector'").fetchone()
 
