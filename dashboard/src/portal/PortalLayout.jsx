@@ -5,6 +5,7 @@ import "./portal.css";
 import { Digest } from "./RegSummary";
 import ScheduleModal from "./ScheduleModal";
 import Icon, { NAV_ICON } from "./Icon";
+import Logo from "./Logo";
 import { ago, Badge, DownloadChoice, fmt, fmtTime, originalOptions, YearFilter, yearLabel } from "./ui";
 import Select from "./Select";
 
@@ -552,7 +553,7 @@ export default function PortalLayout() {
     <Ctx.Provider value={{ openReg: setDrawer, toast, meta, version, country, countryName, year, variant, user }}>
       <div className="app portal">
         <aside className="sidebar">
-          <div className="brand"><div className="brandmark">RI</div><div><strong>Regulatory Intelligence</strong><small>{countryName} · Automotive</small></div></div>
+          <div className="brand"><Logo size={40} className="brandlogo" /><div><strong>Regulatory Intelligence</strong><small>{countryName} · Automotive</small></div></div>
           <nav className="nav">
             {NAV.map(([p, icon, label]) => (
               <button key={p} className={base === p ? "active" : ""} onClick={() => nav(p)} title={label}>

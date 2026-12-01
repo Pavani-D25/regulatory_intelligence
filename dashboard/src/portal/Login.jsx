@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { auth } from "../api";
 import "./portal.css";
+import Logo from "./Logo";
 
 // what the product does, beside the form
 const POINTS = [
@@ -43,7 +44,7 @@ export default function Login() {
     <div className="portal lg-page">
       <aside className="lg-hero">
         <div className="lg-hero-inner">
-          <div className="lg-logo"><span className="lg-mark">RI</span><span>Regulatory Intelligence</span></div>
+          <div className="lg-logo"><Logo size={42} className="lg-logomark" /><span>Regulatory Intelligence</span></div>
           <h1 className="lg-title">Every vehicle regulation, tracked and understood.</h1>
           <p className="lg-lead">One live source of truth for automotive regulatory compliance.</p>
           <ul className="lg-points">
@@ -59,7 +60,7 @@ export default function Login() {
 
       <main className="lg-main">
         <form className="lg-card" onSubmit={submit} noValidate>
-          <div className="lg-logo lg-logo-dark"><span className="lg-mark">RI</span><span>Regulatory Intelligence</span></div>
+          <div className="lg-logo lg-logo-dark"><Logo size={42} className="lg-logomark" /><span>Regulatory Intelligence</span></div>
           <h2>Welcome back</h2>
           <p className="lg-sub">Sign in with the account your administrator created for you.</p>
 

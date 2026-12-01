@@ -779,3 +779,9 @@ html[data-theme="dark"] .rb-type.on .rb-ico { background: #3b82f6; color: #fff; 
 html[data-theme="dark"] .dlgroup a { color: #93c5fd; }
 html[data-theme="dark"] .dlgroup a:hover { background: #1e293b; }
 html[data-theme="dark"] .dlgroup.primary .dl-label { background: #2563eb; color: #fff; }
+
+/* the RegTrack mark (Logo.jsx) */
+.logo { display: block; flex: none; }
+.brandlogo { filter: drop-shadow(0 6px 14px rgba(79, 70, 229, .35)); transition: transform .2s; }
+.brand:hover .brandlogo { transform: rotate(-4deg) scale(1.04); }
+.lg-logomark { filter: drop-shadow(0 8px 18px rgba(79, 70, 229, .4)); }
