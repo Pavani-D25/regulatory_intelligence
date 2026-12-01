@@ -1735,11 +1735,13 @@ def admin(cc: CountryParam = None) -> dict:
         },
         "sources": sources,
         "runs": runs,
-        "settings": {k: v for k, v in settings.items() if k not in ("scheduler_heartbeat", "v4b_switch_verified")},
+        "settings": {
+            k: v for k, v in settings.items() if not k.startswith("scheduler_heartbeat") and k != "v4b_switch_verified"
+        },
         "sync": _sync_state,
         "syncable": ["ALL"] + [s["code"] for s in sources if s["crawler"]],
         "schedule_options": {"hours": list(schedule.HOURS), "weekdays": list(schedule.WEEKDAYS), "timezone": "IST"},
-        "scheduler": scheduler_status(settings),
+        "scheduler": scheduler_status(settings, cc),
         "impact_rule": IMPACT_RULE,
     }
 
@@ -1753,11 +1755,13 @@ REFERENCE_REASON = {
 }
 
 
-def scheduler_status(settings: dict) -> dict:
-    """Alive if the scheduler loop wrote its heartbeat within the last two intervals."""
+def scheduler_status(settings: dict, cc: str | None = None) -> dict:
+    """Alive if the country's auto-sync wrote its heartbeat within the last two intervals (a loop of an older
+    version writes only the shared 'scheduler_heartbeat', used when the country has none yet)."""
     from regtrack.scheduler import HEARTBEAT_MIN
 
-    hb = settings.get("scheduler_heartbeat")
+    hb = settings.get(f"scheduler_heartbeat_{cc}") if cc else None
+    hb = hb or settings.get("scheduler_heartbeat")
     beat = datetime.fromisoformat(hb) if hb else None
     alive = bool(beat and datetime.now().astimezone() - beat < timedelta(minutes=2 * HEARTBEAT_MIN + 1))
     return {"alive": alive, "heartbeat": beat, "auto_sync": settings.get("auto_sync", "true") != "false"}
@@ -1887,7 +1891,7 @@ def portal_meta(cc: CountryParam = None) -> dict:
         "sources_total": s["total"],
         "last_sync": s["last"],
         "teams": teams,
-        "scheduler": scheduler_status(settings),
+        "scheduler": scheduler_status(settings, cc),
         "next_sync": next_sync,
         "categories": [{"code": c, "label": vocab["cat_label"].get(c, c)} for c in vocab["categories"]],
         "segments": segments.tree(cc, vocab["cat_label"]),

@@ -144,7 +144,10 @@ python -m regtrack.cli import-seed           # Phase 2: D:\Regulatory_Documents 
 python -m regtrack.cli run                   # all stages for pending files (resumable from file_object.stage)
 python -m regtrack.cli run --stage text      # one stage: text | classify | extract | link | chunk | embed
 python -m regtrack.cli crawl MORTH_API       # one live crawl + pipeline (MORTH_API ARAI_AIS EGAZETTE INDIACODE)
-python -m regtrack.cli schedule              # APScheduler: every 6 h per source + hourly pipeline catch-up
+python -m regtrack.cli crawl --country all   # every source of India, Thailand and Malaysia, each processed for its country
+python -m regtrack.cli schedule              # auto-sync for every country (one process each, restarted if it stops)
+python -m regtrack.cli schedule --country TH # one country only
+python -m regtrack.cli check-sources         # can this machine reach every country's sites, the browser and Thai OCR?
 python -m regtrack.cli api                   # read-only API on http://127.0.0.1:8000/docs
 python -m regtrack.cli report                # reports/VALIDATION_REPORT.md
 python -m regtrack.cli llm-smoke             # test LM Studio on 10 documents (Qwen extraction + embeddings); --dry-run writes nothing
@@ -171,6 +174,27 @@ Register-ScheduledTask -TaskName "RegTrackIndia crawl" -Action $act -Trigger $tr
 ```
 
 (`crawl` with no arguments runs MORTH_API, ARAI_AIS, EGAZETTE and INDIACODE in turn, each followed by the pipeline.)
+
+### On a server: scraping India, Thailand and Malaysia
+
+`schedule` serves **every country**: it starts one auto-sync process per country (a process sees one country's rows,
+`regtrack/country.py`), restarts one that stops, and each country holds a database lock while it runs, so a country is
+never scraped twice even if old per-country processes are also started. `REGTRACK_SCHEDULE_COUNTRIES=IN,TH` narrows it.
+`./start.sh` (Linux/macOS) and `start.ps1` (Windows) start it; under systemd, pm2 or supervisor run
+`python -m regtrack.cli schedule` as one service next to `python -m regtrack.cli api`.
+
+On a new server, once:
+
+```bash
+python -m playwright install --with-deps chromium   # headless browser: ARAI (India) and TISI (Thailand)
+sudo apt install tesseract-ocr tesseract-ocr-tha    # OCR for scanned PDFs, with Thai
+python -m regtrack.cli migrate
+python -m regtrack.cli check-sources                # every line OK? (FAIL = that site refuses this server's network)
+python -m regtrack.cli crawl --country all          # first full scrape now, instead of waiting for the schedule
+```
+
+Admin › Connected sources (per country) then shows each source's last sync and whether its auto-sync is running.
+TH_LOCAL / MY_LOCAL read hand-saved files from `IMPORT_DIR` and are skipped on a machine without that folder.
 
 ## How it works
 

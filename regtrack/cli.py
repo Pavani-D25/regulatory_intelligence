@@ -99,6 +99,8 @@ def cmd_import_seed(args) -> int:
 
 
 def cmd_run(args) -> int:
+    if args.country:
+        _use_country(args.country)
     from regtrack.pipeline.runner import run_pipeline
 
     print(run_pipeline(stages=args.stage, limit=args.limit, workers=args.workers))
@@ -183,19 +185,63 @@ def cmd_rederive_mandates(args) -> int:
     return 0
 
 
-def cmd_crawl(args) -> int:
-    from regtrack.scheduler import crawlers, run_source
+def _use_country(cc: str) -> str:
+    """Make this process serve country `cc` (it sees one country's rows: regtrack/country.py)."""
+    import os
 
+    from regtrack import country
+    from regtrack.config import get_settings
+    from regtrack.scheduler import CRAWLERS_BY_COUNTRY
+
+    cc = country.code(cc)
+    if cc not in CRAWLERS_BY_COUNTRY:
+        raise SystemExit(f"unknown country {cc} (one of {', '.join(CRAWLERS_BY_COUNTRY)}, or all)")
+    os.environ["REGTRACK_COUNTRY"] = cc
+    get_settings.cache_clear()
+    for h in logging.getLogger().handlers:  # tell the countries apart in a shared log
+        h.setFormatter(logging.Formatter(f"%(asctime)s %(levelname)s [{cc}] %(name)s: %(message)s"))
+    return cc
+
+
+def cmd_crawl(args) -> int:
+    import subprocess
+
+    from regtrack.scheduler import crawlers, run_source, schedule_countries
+
+    if (args.country or "").lower() == "all":
+        rc = 0
+        for cc in schedule_countries():  # one process per country, one after another
+            cmd = [sys.executable, "-m", "regtrack.cli", "crawl", "--country", cc]
+            rc = max(rc, subprocess.run(cmd + (["--no-process"] if args.no_process else []), check=False).returncode)
+        return rc
+    if args.country:
+        _use_country(args.country)
     for code in args.sources or list(crawlers()):
         print(code, run_source(code, process=not args.no_process))
     return 0
 
 
-def cmd_schedule(_args) -> int:
-    from regtrack.scheduler import main as sched_main
+def cmd_schedule(args) -> int:
+    from regtrack import scheduler
 
-    sched_main()
-    return 0
+    if (args.country or "all").lower() == "all":
+        return scheduler.main_all()
+    _use_country(args.country)
+    return scheduler.main()
+
+
+def cmd_check_sources(args) -> int:
+    from regtrack.scheduler import schedule_countries
+    from regtrack.sources import check
+
+    countries = schedule_countries() if (args.country or "all").lower() == "all" else [args.country.upper()]
+    failed = 0
+    for r in check.run(countries):
+        mark = "--" if r["ok"] is None else "OK" if r["ok"] else "FAIL"
+        failed += r["ok"] is False
+        print(f"{mark:<5} {r['country']:<3} {r['source']:<20} {r['detail']}")
+    print("all reachable" if not failed else f"{failed} not reachable from this machine")
+    return 1 if failed else 0
 
 
 def cmd_report(_args) -> int:
@@ -292,6 +338,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--stage", action="append", help="text|classify|split|extract|link|chunk|embed (repeatable)")
     sp.add_argument("--limit", type=int)
     sp.add_argument("--workers", type=int, default=2)
+    sp.add_argument("--country", help="IN, TH or MY (default: REGTRACK_COUNTRY)")
     sp.set_defaults(fn=cmd_run)
     sp = sub.add_parser("user", help="portal sign-in accounts")
     sp.add_argument("action", choices=["add", "passwd", "list", "disable"])
@@ -306,8 +353,14 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("crawl")
     sp.add_argument("sources", nargs="*")
     sp.add_argument("--no-process", action="store_true")
+    sp.add_argument("--country", help="IN, TH, MY or all (default: REGTRACK_COUNTRY)")
     sp.set_defaults(fn=cmd_crawl)
-    sub.add_parser("schedule").set_defaults(fn=cmd_schedule)
+    sp = sub.add_parser("schedule", help="auto-sync: every country (default) or one")
+    sp.add_argument("--country", default="all", help="IN, TH, MY or all (default all)")
+    sp.set_defaults(fn=cmd_schedule)
+    sp = sub.add_parser("check-sources", help="can this machine reach every country's sources?")
+    sp.add_argument("--country", default="all", help="IN, TH, MY or all (default all)")
+    sp.set_defaults(fn=cmd_check_sources)
     sub.add_parser("report").set_defaults(fn=cmd_report)
     sp = sub.add_parser("llm-smoke", help="Qwen extraction + embeddings on 10 documents (test LM Studio)")
     sp.add_argument("--n", type=int, default=10)

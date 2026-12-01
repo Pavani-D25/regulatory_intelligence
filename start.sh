@@ -84,15 +84,17 @@ if [ ! -f .venv/.installed ] || [ pyproject.toml -nt .venv/.installed ]; then
   info "installing Python packages (first time: a few minutes)"
   "$PY" -m pip install --upgrade pip --quiet
   "$PY" -m pip install -e ".[dev]" --quiet || fail "pip install failed"
-  case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) ;;  # Windows: the crawlers use the installed Edge or Chrome
-    *) if ! command -v google-chrome >/dev/null 2>&1 && [ ! -d "/Applications/Google Chrome.app" ]; then
-         info "installing a headless browser for the ARAI and e-Gazette crawlers"
-         "$PY" -m playwright install chromium >/dev/null 2>&1 || info "(browser install failed - crawling ARAI/e-Gazette will need Chrome)"
-       fi ;;
-  esac
   date > .venv/.installed; ok "packages installed"
 else ok "packages up to date"; fi
+# the headless browser for the ARAI (India) and TISI (Thailand) crawlers: checked on every start, not only when the
+# packages are installed (a quick no-op once present); as root the system libraries it needs are installed too
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) ;;  # Windows: the crawlers use the installed Edge or Chrome
+  *) if ! command -v google-chrome >/dev/null 2>&1 && [ ! -d "/Applications/Google Chrome.app" ]; then
+       if [ "$(id -u)" = 0 ]; then deps="--with-deps"; else deps=""; fi
+       "$PY" -m playwright install $deps chromium >/dev/null 2>&1 && ok "headless browser ready" || info "(browser install failed - run: $PY -m playwright install --with-deps chromium; ARAI and TISI need it)"
+     fi ;;
+esac
 
 # ---------------------------------------------------------------- 4. database
 # PostgreSQL 16 + pgvector on this machine: PG_BIN / PG_DATA in .env (README "Database")
@@ -152,7 +154,7 @@ for _ in $(seq 1 30); do sleep 2; curl -fs http://127.0.0.1:8000/health >/dev/nu
 curl -fs http://127.0.0.1:8000/health >/dev/null 2>&1 && ok "API      http://127.0.0.1:8000/docs" || info "API is still starting - see data/logs/api.log"
 for _ in $(seq 1 30); do sleep 1; curl -fs http://localhost:5173/ >/dev/null 2>&1 && break; done
 curl -fs http://localhost:5173/ >/dev/null 2>&1 && ok "Portal   http://localhost:5173" || info "Portal is still starting - see data/logs/portal.log"
-[ "$SCHEDULE" = 1 ] && ok "Auto-sync every 6 hours (data/logs/scheduler.log)"
+[ "$SCHEDULE" = 1 ] && ok "Auto-sync for India, Thailand and Malaysia (data/logs/scheduler.log)"
 printf '\n  \033[32mRegTrack is running. Stop it with:  ./start.sh --stop\033[0m\n\n'
 if [ "$OPEN" = 1 ]; then
   if command -v open >/dev/null; then open http://localhost:5173 >/dev/null 2>&1 || true

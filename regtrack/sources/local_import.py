@@ -49,6 +49,12 @@ def listings(code: str) -> list[Listing]:
 def crawl(code: str | None = None) -> dict:
     if not code:
         return {c: crawl(c) for c in SOURCES}
+    root = get_settings().import_dir / SOURCES[code]
+    if not root.is_dir():
+        # the folder is on another machine (a server that only scrapes): nothing to import, and the files imported
+        # elsewhere are not "gone"
+        log.info("%s: no folder %s on this machine, skipped", code, root)
+        return {"status": "skipped", "note": f"no folder {root}"}
     stats = RunStats()
     with connect() as conn:
         run_id = start_run(conn, code)

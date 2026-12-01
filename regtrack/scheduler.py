@@ -2,18 +2,27 @@
 Admin › Scraping schedule; re-read every 2 minutes); every crawl is followed by
 a pipeline run that moves new files through all stages. Runs never fail because the LLM is down.
 
-    python -m regtrack.cli schedule          # blocking APScheduler loop
-    python -m regtrack.cli crawl MORTH_API   # one run now (what Windows Task Scheduler calls)
+    python -m regtrack.cli schedule                  # every country: one auto-sync process each (main_all)
+    python -m regtrack.cli schedule --country TH     # one country's blocking APScheduler loop (main)
+    python -m regtrack.cli crawl MORTH_API           # one run now (what Windows Task Scheduler calls)
 
-The loop writes app_settings 'scheduler_heartbeat' every 5 minutes so the portal can show whether it is alive, and
-skips scheduled crawls while app_settings 'auto_sync' is 'false' (the Admin switch). Manual runs are not affected.
-Only the current country's sources (regtrack/country.py) are scheduled or crawled.
+A process sees one country's rows (regtrack/country.py), so each country's auto-sync is its own process; `schedule`
+with no country starts and supervises one per country. A country's loop holds a database lock for as long as it runs,
+so however the auto-syncs are started (one `schedule`, a window per country, both), each country runs exactly once.
+
+The loop writes app_settings 'scheduler_heartbeat' and 'scheduler_heartbeat_<CC>' every 5 minutes so the portal can
+show whether it is alive, and skips scheduled crawls while app_settings 'auto_sync' is 'false' (the Admin switch).
+Manual runs are not affected.
 """
 
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
+import sys
 import threading
+import time
 
 from regtrack import country
 from regtrack.db import connect
@@ -65,21 +74,37 @@ def crawl_source(code: str, cc: str | None = None) -> dict:
 PIPELINE_LOCK = 774201  # pg advisory lock: one pipeline run at a time across processes (scheduler, API sync)
 
 
-def run_pipeline_locked() -> dict:
+def run_pipeline_locked(cc: str | None = None):
+    """One pipeline run over the files of `cc` (default: this process's country). Another country's files (Admin ›
+    Sync now on Thailand, served by the API whose own country is India) are processed by a child process for that
+    country, since the pipeline only sees its process's country."""
     with _lock, connect() as lk:
-        from regtrack.pipeline.runner import run_pipeline
-
         lk.execute("SELECT pg_advisory_lock(%s)", (PIPELINE_LOCK,))
         try:
+            if cc and country.code(cc) != country.code():
+                return _pipeline_in_child(country.code(cc))
+            from regtrack.pipeline.runner import run_pipeline
+
             return run_pipeline()
         finally:
             lk.execute("SELECT pg_advisory_unlock(%s)", (PIPELINE_LOCK,))
 
 
+def _pipeline_in_child(cc: str) -> dict:
+    rc = subprocess.run(
+        [sys.executable, "-m", "regtrack.cli", "run", "--country", cc],
+        env={**os.environ, "REGTRACK_COUNTRY": cc},
+        check=False,
+    ).returncode
+    if rc:
+        log.error("pipeline run for %s ended with exit code %s", cc, rc)
+    return {"country": cc, "returncode": rc}
+
+
 def run_source(code: str, process: bool = True, cc: str | None = None) -> dict:
     out = {"crawl": crawl_source(code, cc)}
     if process:
-        out["pipeline"] = run_pipeline_locked()
+        out["pipeline"] = run_pipeline_locked(cc)
     return out
 
 
@@ -96,7 +121,7 @@ def run_all(on_step=None, cc: str | None = None) -> dict:
             out["errors"][code] = f"{type(e).__name__}: {e}"[:300]
     if on_step:
         on_step("pipeline")
-    out["pipeline"] = run_pipeline_locked()
+    out["pipeline"] = run_pipeline_locked(cc)
     return out
 
 
@@ -151,9 +176,35 @@ def sync_jobs(sched, applied: dict[str, dict], first: bool = False) -> None:
         applied.pop(code)
 
 
-def main() -> None:
+SCHEDULER_LOCK = 774300  # + the country's place in CRAWLERS_BY_COUNTRY: held by that country's running auto-sync
+ALREADY_RUNNING = 3  # exit code of a country's auto-sync that found another one already serving the country
+
+
+def schedule_countries() -> list[str]:
+    """Countries `cli schedule` serves: env REGTRACK_SCHEDULE_COUNTRIES (e.g. "IN,TH"), else every country with
+    crawlers."""
+    raw = os.getenv("REGTRACK_SCHEDULE_COUNTRIES", "")
+    wanted = [c.strip().upper() for c in raw.split(",") if c.strip()] or list(CRAWLERS_BY_COUNTRY)
+    return [c for c in dict.fromkeys(wanted) if c in CRAWLERS_BY_COUNTRY]
+
+
+def country_lock_key(cc: str) -> int:
+    return SCHEDULER_LOCK + list(CRAWLERS_BY_COUNTRY).index(country.code(cc))
+
+
+def main() -> int:
+    """This process's country's auto-sync (blocking). Returns ALREADY_RUNNING at once when another auto-sync already
+    serves the country, 1 when it lost the database connection holding that lock (its supervisor restarts it)."""
     from apscheduler.schedulers.blocking import BlockingScheduler
 
+    cc = country.code()
+    holder = connect(autocommit=True)  # open for as long as the loop runs: its session holds the country's lock
+    if not holder.execute("SELECT pg_try_advisory_lock(%s) AS ok", (country_lock_key(cc),)).fetchone()["ok"]:
+        log.warning("an auto-sync for %s is already running: this one stops", cc)
+        holder.close()
+        return ALREADY_RUNNING
+    log.info("auto-sync for %s started", cc)
+    lost = threading.Event()
     sched = BlockingScheduler(timezone="Asia/Kolkata")
     applied: dict[str, dict] = {}
     sync_jobs(sched, applied, first=True)
@@ -166,8 +217,75 @@ def main() -> None:
     sched.add_job(
         _reports, "interval", hours=1, id="reports", max_instances=1, coalesce=True, next_run_time=_staggered(-2)
     )
-    sched.add_job(heartbeat, "interval", minutes=HEARTBEAT_MIN, id="heartbeat", next_run_time=_staggered(-1))
-    sched.start()
+    sched.add_job(
+        heartbeat,
+        "interval",
+        minutes=HEARTBEAT_MIN,
+        args=[cc, holder, sched, lost],
+        id="heartbeat",
+        next_run_time=_staggered(-1),
+    )
+    try:
+        sched.start()
+    finally:
+        holder.close()
+    return 1 if lost.is_set() else 0
+
+
+def main_all(countries: list[str] | None = None, poll: float = 10.0) -> int:
+    """`cli schedule`: one auto-sync process per country, each restarted when it stops (backing off up to 10 minutes
+    when it keeps failing). A country already served by another auto-sync is retried every 10 minutes, so this
+    takes over if that one stops."""
+    import signal
+
+    ccs = countries or schedule_countries()
+    procs: dict[str, subprocess.Popen] = {}
+    due = dict.fromkeys(ccs, 0.0)
+    started: dict[str, float] = {}
+    fails = dict.fromkeys(ccs, 0)
+
+    def stop(*_):
+        raise SystemExit(0)
+
+    try:
+        signal.signal(signal.SIGTERM, stop)
+    except (ValueError, OSError):  # not the main thread / not supported here
+        pass
+    log.info("auto-sync for %s", ", ".join(ccs))
+    try:
+        while True:
+            now = time.time()
+            for cc in ccs:
+                p = procs.get(cc)
+                if p is not None and p.poll() is None:
+                    continue
+                if p is not None:
+                    procs.pop(cc)
+                    if p.returncode == ALREADY_RUNNING:
+                        wait = 600
+                        log.info("%s is served by another auto-sync: checking again in 10 minutes", cc)
+                    else:
+                        fails[cc] = fails[cc] + 1 if now - started[cc] < 600 else 1
+                        wait = min(600, 15 * 2 ** fails[cc])
+                        log.warning("auto-sync %s stopped (exit %s): restarting in %d s", cc, p.returncode, wait)
+                    due[cc] = now + wait
+                if now >= due[cc]:
+                    procs[cc] = subprocess.Popen(
+                        [sys.executable, "-m", "regtrack.cli", "schedule", "--country", cc],
+                        env={**os.environ, "REGTRACK_COUNTRY": cc},
+                    )
+                    started[cc] = now
+                    log.info("auto-sync %s: process %s", cc, procs[cc].pid)
+            time.sleep(poll)
+    finally:
+        for p in procs.values():
+            if p.poll() is None:
+                p.terminate()
+        for p in procs.values():
+            try:
+                p.wait(15)
+            except subprocess.TimeoutExpired:
+                p.kill()
 
 
 def _reports() -> None:
@@ -180,12 +298,27 @@ def _reports() -> None:
         log.exception("scheduled reports failed")
 
 
-def heartbeat() -> None:
+def heartbeat(cc: str | None = None, holder=None, sched=None, lost: threading.Event | None = None) -> None:
+    """'scheduler_heartbeat' (any country) and 'scheduler_heartbeat_<CC>'. When the connection holding the
+    country's lock is gone (database restarted), the loop stops so its supervisor starts a fresh one."""
+    if holder is not None:
+        try:
+            holder.execute("SELECT 1")
+        except Exception:  # noqa: BLE001
+            log.error("lost the database session holding the %s auto-sync lock: restarting", cc)
+            if lost is not None:
+                lost.set()
+            if sched is not None:
+                sched.shutdown(wait=False)
+            return
+    cc = country.code(cc)
     with connect() as conn:
-        conn.execute(
-            "INSERT INTO app_settings (key, value) VALUES ('scheduler_heartbeat', to_jsonb(now()::text)) "
-            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
-        )
+        for key in ("scheduler_heartbeat", f"scheduler_heartbeat_{cc}"):
+            conn.execute(
+                "INSERT INTO app_settings (key, value) VALUES (%s, to_jsonb(now()::text)) "
+                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+                (key,),
+            )
         conn.commit()
 
 

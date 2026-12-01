@@ -216,7 +216,7 @@ def test_sync_all_runs_every_source_and_survives_a_failure(monkeypatch):
         return {"status": "ok"}
 
     monkeypatch.setattr(scheduler, "crawl_source", fake_crawl)
-    monkeypatch.setattr(scheduler, "run_pipeline_locked", lambda: {"stage": "done"})
+    monkeypatch.setattr(scheduler, "run_pipeline_locked", lambda cc=None: {"stage": "done"})
     res = scheduler.run_all(steps.append)
     assert calls == list(scheduler.CRAWLERS)
     assert steps == list(scheduler.CRAWLERS) + ["pipeline"]

@@ -186,10 +186,10 @@ function Launch($title, $command) {
 }
 # each window also appends its output to data\logs\<name>.log, so a stalled sync can be traced afterwards
 Launch "API" "& '$Py' -m regtrack.cli api *>> '$LogDir\api.log'"
-# one auto-sync per country (a scheduler serves the country in REGTRACK_COUNTRY); their pipeline runs share one
-# database advisory lock, so they never overlap
+# one auto-sync for every country (India, Thailand, Malaysia): it runs and restarts one process per country; their
+# pipeline runs share one database advisory lock, so they never overlap
 if (-not $NoSchedule) {
-    foreach ($cc in @("IN", "TH", "MY")) { Launch "auto-sync $cc" "`$env:REGTRACK_COUNTRY='$cc'; & '$Py' -m regtrack.cli schedule *>> '$LogDir\scheduler_$cc.log'" }
+    Launch "auto-sync" "& '$Py' -m regtrack.cli schedule *>> '$LogDir\scheduler.log'"
 }
 Launch "portal" "Set-Location dashboard; npm run dev *>> '$LogDir\portal.log'"
 
@@ -205,7 +205,7 @@ for ($i = 0; $i -lt 30; $i++) {
     try { Invoke-WebRequest -Uri "http://localhost:5173/" -UseBasicParsing -TimeoutSec 2 | Out-Null; $portal = $true; break } catch {}
 }
 if ($portal) { Ok "Portal   http://localhost:5173" } else { Info "Portal is still starting - see the 'RegTrack - portal' window" }
-if (-not $NoSchedule) { Ok "Auto-sync every 6 hours (window 'RegTrack - auto-sync'; keep it open)" }
+if (-not $NoSchedule) { Ok "Auto-sync for India, Thailand and Malaysia (window 'RegTrack - auto-sync'; keep it open)" }
 
 Write-Host ""
 Write-Host "  RegTrack is running. Stop it with:  .\start.ps1 -Stop" -ForegroundColor Green
