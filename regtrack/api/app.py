@@ -14,7 +14,7 @@ from datetime import date, datetime
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from regtrack import auth, country, segments
@@ -520,8 +520,9 @@ def share_pack(
 
 # ---------------------------------------------------------------- dashboard helpers
 @app.get("/files/{sha256}")
-def original_file(sha256: str, download: bool = False) -> FileResponse:
-    """The original file exactly as stored (write-once); inline by default, ?download=true to save it."""
+def original_file(sha256: str, download: bool = False, as_: str | None = Query(None, alias="as")):
+    """The original file exactly as stored (write-once); inline by default, ?download=true to save it.
+    ?as=pdf: a Word / web-page original as PDF (regtrack/api/convert.py; a PDF original is returned as it is)."""
     rows = _rows(
         "SELECT checksum_sha256 AS sha256, file_ext AS ext, mime_type AS mime, storage_path FROM documents "
         "WHERE checksum_sha256=%s",
@@ -533,6 +534,19 @@ def original_file(sha256: str, download: bool = False) -> FileResponse:
     p = open_local(f["storage_path"])
     if not p.exists():
         raise HTTPException(410, "original not in storage")
+    if as_ == "pdf":
+        from regtrack.api import convert
+
+        name = f"{sha256[:16]}.pdf"
+        data, how = convert.as_pdf(sha256, p, f["ext"] or "", name)
+        disp = "attachment" if download else "inline"
+        return Response(
+            data,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'{disp}; filename="{name}"', "X-RegTrack-Converted": how},
+        )
+    if as_ not in (None, ""):
+        raise HTTPException(400, "as is pdf")
     media = (
         {
             "pdf": "application/pdf",

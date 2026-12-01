@@ -667,22 +667,35 @@ def _group_summary(kind: str, code: str, fmt: str, inline: bool, cc: str | None)
     from regtrack.api.pdfkit import safe_name
 
     cc = resolve_country(cc)
-    if fmt not in ("json", "pdf"):
-        raise HTTPException(400, "fmt is json or pdf")
+    if fmt not in FORMATS:
+        raise HTTPException(400, "fmt is json, pdf or docx")
     s = catsummary.build(kind, code, cc)
-    if fmt == "pdf":
-        name = safe_name(cc, s["code"], f"{kind}_summary")
-        return Response(
-            catsummary.pdf(s),
-            media_type="application/pdf",
-            headers={"Content-Disposition": disposition(name, inline)},
-        )
+    if fmt != "json":
+        return report_file(fmt, lambda: catsummary.pdf(s), safe_name(cc, s["code"], f"{kind}_summary"), inline)
     return s
+
+
+FORMATS = ("json", "pdf", "docx")
 
 
 def disposition(filename: str, inline: bool) -> str:
     """inline: the PDF shows in the portal's preview (an iframe); otherwise it downloads."""
     return f'{"inline" if inline else "attachment"}; filename="{filename}"'
+
+
+def report_file(fmt: str, build, pdf_name: str, inline: bool) -> Response:
+    """A report as PDF, or (fmt=docx) the same report as a Word file: build() runs with docxkit's output set, so the
+    report's Kit writes Word instead of PDF. A Word file always downloads (a browser cannot preview it)."""
+    from regtrack.api import docxkit
+
+    if fmt == "docx":
+        with docxkit.output("docx"):
+            body = build()
+        name = pdf_name[:-4] + ".docx" if pdf_name.lower().endswith(".pdf") else pdf_name + ".docx"
+        return Response(body, media_type=docxkit.DOCX_MEDIA, headers={"Content-Disposition": disposition(name, False)})
+    return Response(
+        build(), media_type="application/pdf", headers={"Content-Disposition": disposition(pdf_name, inline)}
+    )
 
 
 MAX_SUMMARIES = 25
@@ -703,15 +716,20 @@ def regulation_summaries(
         raise HTTPException(400, "choose at least one regulation (?ids=)")
     if len(ids) > MAX_SUMMARIES:
         raise HTTPException(400, f"at most {MAX_SUMMARIES} regulations per report")
-    if fmt not in ("json", "pdf"):
-        raise HTTPException(400, "fmt is json or pdf")
+    if fmt not in FORMATS:
+        raise HTTPException(400, "fmt is json, pdf or docx")
     items = [regsummary.build(i, cc) for i in ids]  # 404 for an unknown one
-    if fmt == "pdf":
+    if fmt != "json":
         name = (
             f"RegTrack_{cc}_{len(items)}_regulation_summaries.pdf" if len(items) > 1 else regsummary.safe_name(ids[0])
         )
-        body = regsummary.pdf_many(items, view_label()) if len(items) > 1 else regsummary.pdf(items[0])
-        return Response(body, media_type="application/pdf", headers={"Content-Disposition": disposition(name, inline)})
+        filters = view_label()
+        return report_file(
+            fmt,
+            lambda: regsummary.pdf_many(items, filters) if len(items) > 1 else regsummary.pdf(items[0]),
+            name,
+            inline,
+        )
     return {"count": len(items), "items": items}
 
 
@@ -721,15 +739,11 @@ def regulation_summary(canonical_id: str, fmt: str = "json", inline: bool = Fals
     from regtrack.api import regsummary
 
     cc = resolve_country(cc)
+    if fmt not in FORMATS:
+        raise HTTPException(400, "fmt is json, pdf or docx")
     s = regsummary.build(canonical_id, cc)
-    if fmt == "pdf":
-        return Response(
-            regsummary.pdf(s),
-            media_type="application/pdf",
-            headers={"Content-Disposition": disposition(regsummary.safe_name(canonical_id), inline)},
-        )
     if fmt != "json":
-        raise HTTPException(400, "fmt is json or pdf")
+        return report_file(fmt, lambda: regsummary.pdf(s), regsummary.safe_name(canonical_id), inline)
     return s
 
 

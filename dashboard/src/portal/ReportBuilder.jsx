@@ -3,7 +3,7 @@ import { fileUrl, groupSummaryPdfUrl, portal, regSummariesPdfUrl, regSummaryPdfU
 import GroupSummaryView from "./CatSummary";
 import { RegSummaryView } from "./RegSummary";
 import { usePortal } from "./PortalLayout";
-import { Card, fmt, MultiSelect, yearLabel, YearFilter } from "./ui";
+import { Card, DownloadChoice, fmt, MultiSelect, originalOptions, yearLabel, YearFilter } from "./ui";
 import Select from "./Select";
 import Icon from "./Icon";
 
@@ -157,8 +157,9 @@ export default function ReportBuilder() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto, type, codesKey, year, variant]);
   const many = preview?.type === "regulation" && preview.codes.length > 1;
-  const pdf = (inline) => (preview.type !== "regulation" ? groupSummaryPdfUrl(preview.type, preview.codes[0], preview.filters, inline)
-    : many ? regSummariesPdfUrl(preview.codes, inline) : regSummaryPdfUrl(preview.codes[0], inline));
+  const pdf = (inline, fmt = "pdf") => (preview.type !== "regulation"
+    ? groupSummaryPdfUrl(preview.type, preview.codes[0], preview.filters, inline, fmt)
+    : many ? regSummariesPdfUrl(preview.codes, inline, fmt) : regSummaryPdfUrl(preview.codes[0], inline, fmt));
   const title = preview && (preview.type !== "regulation" ? preview.s.label : many ? `${preview.codes.length} regulations` : preview.s.canonical_id);
   const kind = preview && (preview.type !== "regulation" ? preview.s.kind_label : many ? "Regulation summaries" : "Regulation summary");
   const stale = preview && (preview.type !== type || preview.codes.join("|") !== codes.join("|")
@@ -166,7 +167,7 @@ export default function ReportBuilder() {
 
   return (
     <>
-      <Card title="Report Builder" sub="Choose a report, set its filters, preview it, then download the PDF">
+      <Card title="Report Builder" sub="Choose a report, set its filters, preview it, then download it as PDF or Word">
         <div className="rb-step"><span className="rb-num">1</span><strong>Report type</strong></div>
         <div className="rb-types">
           {TYPES.map(([t, label, desc]) => (
@@ -227,8 +228,8 @@ export default function ReportBuilder() {
                 <button className={tab === "pdf" ? "on" : ""} onClick={() => setTab("pdf")}>PDF preview</button>
               </div>
               {preview.type === "regulation" && !many && preview.s.file && (
-                <a className="btn secondary" href={fileUrl(preview.s.file.sha256)} target="_blank" rel="noreferrer">Open original ↗</a>)}
-              <a className="btn primary" href={pdf(false)}>⤓ Download PDF</a>
+                <DownloadChoice label="Original" options={originalOptions(preview.s.file, fileUrl)} />)}
+              <DownloadChoice label="Download report" primary options={[["PDF", pdf(false)], ["Word", pdf(false, "docx")]]} />
               <button className="btn ghost" title="Close preview" onClick={() => setPreview(null)}>✕</button>
             </div>
           </div>

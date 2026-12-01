@@ -19,6 +19,7 @@ dependencies = [
   "jsonschema>=4.21",
   "minio>=7.2",
   "reportlab>=4.0",  # regulation summary PDFs (regtrack/api/regsummary.py)
+  "python-docx>=1.1",  # the same reports as Word files (regtrack/api/docxkit.py)
   "winrt-runtime; sys_platform == 'win32'",
   "winrt-Windows.Media.Ocr; sys_platform == 'win32'",
   "winrt-Windows.Graphics.Imaging; sys_platform == 'win32'",

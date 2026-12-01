@@ -5,7 +5,7 @@ import "./portal.css";
 import { Digest } from "./RegSummary";
 import ScheduleModal from "./ScheduleModal";
 import Icon, { NAV_ICON } from "./Icon";
-import { ago, Badge, fmt, fmtTime, YearFilter, yearLabel } from "./ui";
+import { ago, Badge, DownloadChoice, fmt, fmtTime, originalOptions, YearFilter, yearLabel } from "./ui";
 import Select from "./Select";
 
 export const COUNTRIES = [["IN", "India"], ["TH", "Thailand"], ["MY", "Malaysia"]];
@@ -290,8 +290,8 @@ function Drawer({ id, onClose, toast, openReg, teams }) {
                 <button className="btn secondary" onClick={() => { onClose(); nav(`/ai?q=${encodeURIComponent(`Summarize ${d.canonical_id}`)}`); }}>Ask Regulatory AI</button>
               </div>
               <div className="actions" style={{ marginTop: 10 }}>
-                {d.file && <a className="btn ghost" href={fileUrl(d.file.sha256)} target="_blank" rel="noreferrer">Open original PDF ↗</a>}
-                <a className="btn ghost" href={regSummaryPdfUrl(d.canonical_id)}>⤓ Summary PDF</a>
+                {d.file && <DownloadChoice label="Original" options={originalOptions(d.file, fileUrl)} />}
+                <DownloadChoice label="Summary" options={[["PDF", regSummaryPdfUrl(d.canonical_id)], ["Word", regSummaryPdfUrl(d.canonical_id, false, "docx")]]} />
                 <button className="btn ghost" onClick={() => { onClose(); nav(docPath(d.canonical_id)); }}>Full record →</button>
               </div>
             </>

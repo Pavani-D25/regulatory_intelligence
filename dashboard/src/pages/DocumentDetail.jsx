@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, docPath, familyPath, fileUrl } from "../api";
 import { AiPending, Badge, Button, Card, Chips, DocLink, Empty, ErrorBox, Loading, StatusBadges, Table, Td, classLabel, fmtDate } from "../components/ui";
 import { usePortal } from "../portal/PortalLayout";
+import { DownloadChoice, originalOptions } from "../portal/ui";
 import useLoad from "../useLoad";
 
 const RELATION = {
@@ -64,8 +65,8 @@ export default function DocumentDetail() {
         </div>
         {best && (
           <div className="flex gap-2">
-            <Button as="a" href={fileUrl(best.sha256)} target="_blank" rel="noreferrer">Open original ↗</Button>
-            <Button as="a" variant="secondary" href={fileUrl(best.sha256, true)}>⤓ Download</Button>
+            <Button as="a" href={fileUrl(best.sha256, false, String(best.ext).toLowerCase() !== "pdf")} target="_blank" rel="noreferrer">Open original ↗</Button>
+            <DownloadChoice label="Download" options={originalOptions(best, fileUrl)} />
           </div>
         )}
       </div>

@@ -193,6 +193,11 @@ python -m regtrack.cli check-sources                # every line OK? (FAIL = tha
 python -m regtrack.cli crawl --country all          # first full scrape now, instead of waiting for the schedule
 ```
 
+Downloads come as PDF or Word. A report's Word file is built from the same content (regtrack/api/docxkit.py). An
+original Word document or web page is also offered as PDF, converted once and kept under `data/derived/pdf/`, never
+next to the write-once original: with LibreOffice (`sudo apt install libreoffice-writer`, or env `SOFFICE`), else
+Microsoft Word on a Windows machine that has it, else a text-only PDF that says so (regtrack/api/convert.py).
+
 A server whose data was processed before 2026-12-01 also runs, once (both are safe to repeat):
 
 ```bash

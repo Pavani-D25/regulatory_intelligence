@@ -524,7 +524,51 @@ def test_regulation_summary_json_and_pdf(client):
     assert r.status_code == 200 and r.headers["content-type"] == "application/pdf" and r.content[:4] == b"%PDF"
     assert "attachment" in r.headers["content-disposition"]
     assert client.get("/portal/regulations/NOPE-1/summary").status_code == 404
-    assert client.get(f"/portal/regulations/{cid}/summary", params={"fmt": "docx"}).status_code == 400
+    assert client.get(f"/portal/regulations/{cid}/summary", params={"fmt": "xls"}).status_code == 400
+
+
+def test_reports_as_word(client):
+    """Every report also downloads as Word (?fmt=docx): the same content, headings and tables (regtrack/api/docxkit.py)."""
+    import io
+
+    from docx import Document
+
+    rows = client.get("/portal/regulations").json()["rows"]
+    cid = rows[0]["canonical_id"]
+    for url, params in (
+        (f"/portal/regulations/{cid}/summary", {"fmt": "docx"}),
+        ("/portal/regulation-summaries", {"ids": [r["canonical_id"] for r in rows[:2]], "fmt": "docx"}),
+        ("/portal/categories/m1/summary", {"fmt": "docx"}),
+    ):
+        r = client.get(url, params=params)
+        assert r.status_code == 200 and r.content[:2] == b"PK", url
+        assert r.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.wordprocessingml")
+        assert ".docx" in r.headers["content-disposition"] and "attachment" in r.headers["content-disposition"]
+        doc = Document(io.BytesIO(r.content))
+        assert doc.tables and any(p.style.name == "Heading 1" for p in doc.paragraphs), url
+    # the PDF is unchanged by a Word download made before it
+    assert client.get(f"/portal/regulations/{cid}/summary", params={"fmt": "pdf"}).content[:4] == b"%PDF"
+
+
+def test_original_as_pdf(client, tmp_path, monkeypatch):
+    """GET /files/{sha}?as=pdf: a PDF original as it is; a Word original converted (here: no converter, so the text
+    version), never changing the stored original."""
+    from regtrack.api import convert
+
+    monkeypatch.setattr(convert, "soffice", lambda: None)
+    monkeypatch.setattr(convert, "word_available", lambda: False)
+    data, how = convert.as_pdf("0" * 64, _fake_docx(tmp_path), "docx", "test.pdf")
+    assert data[:4] == b"%PDF" and how == "text"
+    pdf = tmp_path / "x.pdf"
+    pdf.write_bytes(b"%PDF-1.4 test")
+    assert convert.as_pdf("1" * 64, pdf, "pdf", "x.pdf") == (b"%PDF-1.4 test", "original")
+    assert client.get("/files/" + "f" * 64, params={"as": "pdf"}).status_code == 404
+
+
+def _fake_docx(tmp_path):
+    p = tmp_path / "x.docx"
+    p.write_bytes(b"PK not really a docx")
+    return p
 
 
 def test_regulations_domain_filter(client):

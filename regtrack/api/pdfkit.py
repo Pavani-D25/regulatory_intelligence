@@ -103,6 +103,11 @@ class Kit:
     def build(self, story: list, title: str, footer: str) -> bytes:
         from reportlab.platypus import SimpleDocTemplate
 
+        from regtrack.api import docxkit
+
+        if docxkit.current() == "docx":  # the same report as a Word file (?fmt=docx)
+            return docxkit.story_to_docx(story, title, footer)
+
         mm, A4 = self.mm, self.A4
         label = footer.translate(self.tr) if self.tr else footer
 

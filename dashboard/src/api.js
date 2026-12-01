@@ -74,7 +74,9 @@ export const api = {
   search: (p) => get("/search", p),
 };
 
-export const fileUrl = (sha, download = false) => `${API}/files/${sha}${download ? "?download=true" : ""}`;
+// asPdf: a Word / web-page original converted to PDF (the original itself is kept as stored)
+export const fileUrl = (sha, download = false, asPdf = false) =>
+  `${API}/files/${sha}${qs({ download: download || undefined, as: asPdf ? "pdf" : undefined })}`;
 export const sharePackUrl = (p) => `${API}/share-pack${qs(p)}`;
 export const docPath = (id) => `/doc/${enc(id)}`;
 export const familyPath = (key) => `/versions/${enc(key)}`;
@@ -139,10 +141,11 @@ export const portal = {
   requirements: (segment) => get("/portal/requirements", { segment }),
 };
 // summary PDFs: inline = shown in the Reports preview, otherwise downloaded; f = { year, variant } as groupSummary
-export const groupSummaryPdfUrl = (kind, code, f = {}, inline = false) =>
-  `${API}/portal/${kind === "topic" ? "topics" : "categories"}/${enc(code)}/summary${qs({ ...f, fmt: "pdf", inline })}`;
-export const regSummariesPdfUrl = (ids, inline = false) => `${API}/portal/regulation-summaries${qs({ ids, fmt: "pdf", inline })}`;
-export const regSummaryPdfUrl = (id, inline = false) => `${API}/portal/regulations/${enc(id)}/summary${qs({ fmt: "pdf", inline })}`;
+export const groupSummaryPdfUrl = (kind, code, f = {}, inline = false, fmt = "pdf") =>
+  `${API}/portal/${kind === "topic" ? "topics" : "categories"}/${enc(code)}/summary${qs({ ...f, fmt, inline })}`;
+// fmt: "pdf" or "docx" (the same report as a Word file)
+export const regSummariesPdfUrl = (ids, inline = false, fmt = "pdf") => `${API}/portal/regulation-summaries${qs({ ids, fmt, inline })}`;
+export const regSummaryPdfUrl = (id, inline = false, fmt = "pdf") => `${API}/portal/regulations/${enc(id)}/summary${qs({ fmt, inline })}`;
 export const reportUrl = (kind, fmt = "html", segment = "") => `${API}/portal/reports/${kind}${qs({ fmt, segment })}`;
 
 // ---- sign-in (regtrack/auth.py) ------------------------------------------------------------

@@ -26,6 +26,26 @@ export function ago(t) {
   return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 }
 
+// a download in a choice of formats: "⤓ <label>  [PDF] [Word]"; options: [text, href, open in a new tab?]
+export function DownloadChoice({ label, options, primary = false }) {
+  return (
+    <span className={`dlgroup${primary ? " primary" : ""}`} role="group" aria-label={`${label}: choose a format`}>
+      <span className="dl-label">⤓ {label}</span>
+      {options.map(([text, href, newTab]) => (
+        <a key={text} href={href} title={`${label} as ${text}`} {...(newTab ? { target: "_blank", rel: "noreferrer" } : {})}>{text}</a>))}
+    </span>
+  );
+}
+
+// an original file's formats: itself, plus a PDF copy when it is a Word file or a web page
+export function originalOptions(file, url) {
+  if (!file) return [];
+  const ext = String(file.ext || "").toLowerCase();
+  if (ext === "pdf") return [["PDF", url(file.sha256, true)]];
+  const kind = ext === "doc" || ext === "docx" ? "Word" : ext === "html" || ext === "htm" ? "Web page" : ext.toUpperCase();
+  return [["PDF", url(file.sha256, true, true)], [kind, url(file.sha256, true)]];
+}
+
 // how long until a time to come ("in 9 h"; "due now" once it has passed)
 export function until(t) {
   if (!t) return "—";
