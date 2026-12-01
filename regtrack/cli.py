@@ -99,6 +99,18 @@ def cmd_import_seed(args) -> int:
 
 
 def cmd_run(args) -> int:
+    if (args.country or "").lower() == "all":
+        import subprocess
+
+        from regtrack.scheduler import schedule_countries
+
+        rc = 0
+        for cc in schedule_countries():  # one process per country, one after another
+            cmd = [sys.executable, "-m", "regtrack.cli", "run", "--country", cc, "--workers", str(args.workers)]
+            cmd += [x for st in args.stage or [] for x in ("--stage", st)]
+            cmd += ["--limit", str(args.limit)] if args.limit else []
+            rc = max(rc, subprocess.run(cmd, check=False).returncode)
+        return rc
     if args.country:
         _use_country(args.country)
     from regtrack.pipeline.runner import run_pipeline
@@ -230,6 +242,15 @@ def cmd_schedule(args) -> int:
     return scheduler.main()
 
 
+def cmd_reflag_boilerplate(_args) -> int:
+    from regtrack.db import connect
+    from regtrack.pipeline.chunk import reflag_boilerplate
+
+    with connect() as conn:
+        print(reflag_boilerplate(conn), "- then: python -m regtrack.cli run --country all --stage embed")
+    return 0
+
+
 def cmd_check_sources(args) -> int:
     from regtrack.scheduler import schedule_countries
     from regtrack.sources import check
@@ -338,7 +359,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--stage", action="append", help="text|classify|split|extract|link|chunk|embed (repeatable)")
     sp.add_argument("--limit", type=int)
     sp.add_argument("--workers", type=int, default=2)
-    sp.add_argument("--country", help="IN, TH or MY (default: REGTRACK_COUNTRY)")
+    sp.add_argument("--country", help="IN, TH, MY or all (default: REGTRACK_COUNTRY)")
     sp.set_defaults(fn=cmd_run)
     sp = sub.add_parser("user", help="portal sign-in accounts")
     sp.add_argument("action", choices=["add", "passwd", "list", "disable"])
@@ -358,6 +379,9 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("schedule", help="auto-sync: every country (default) or one")
     sp.add_argument("--country", default="all", help="IN, TH, MY or all (default all)")
     sp.set_defaults(fn=cmd_schedule)
+    sub.add_parser(
+        "reflag-boilerplate", help="re-check stored passages with the current boilerplate rule (idempotent)"
+    ).set_defaults(fn=cmd_reflag_boilerplate)
     sp = sub.add_parser("check-sources", help="can this machine reach every country's sources?")
     sp.add_argument("--country", default="all", help="IN, TH, MY or all (default all)")
     sp.set_defaults(fn=cmd_check_sources)

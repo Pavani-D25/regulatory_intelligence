@@ -186,6 +186,15 @@ def read_html(path: Path) -> list[str]:
     raw = path.read_bytes()
     t = raw.decode(html_encoding(raw), errors="ignore")
     t = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", t)
+    # the page's own content, without the site's menu, header and footer (JPJ / DOE WordPress pages), which would
+    # otherwise open every summary and search passage: its <main> element when that holds the content, and never
+    # the <header> / <nav> / <footer> / <aside> parts (on a TISI page only its banner heading)
+    m = re.search(r"(?is)<main\b[^>]*>(.*)</main>", t)
+    if m and len(re.sub(r"<[^>]+>|\s+", "", m.group(1))) > 200:
+        # the page's <title> stays the first line: a Malaysian page is named by it (pipeline/malaysia.py identity)
+        title = re.search(r"(?is)<title[^>]*>(.*?)</title>", t)
+        t = (title.group(1).strip() + "\n" if title else "") + m.group(1)
+    t = re.sub(r"(?is)<(header|nav|footer|aside)\b[^>]*>.*?</\1>", " ", t)
     t = re.sub(r"(?i)<br\s*/?>|</p>|</tr>|</h\d>|</li>", "\n", t)
     t = re.sub(r"(?i)</t[dh]>", " | ", t)
     return [html.unescape(re.sub(r"<[^>]+>", "", t))]

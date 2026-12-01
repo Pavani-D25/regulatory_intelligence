@@ -1199,6 +1199,40 @@ def ask_conversation(conversation_id: int) -> dict:
     return {"conversation_id": conversation_id, "messages": msgs}
 
 
+# characters given to the model: each passage up to OWN, then, from what is left of TOTAL (8 sources of OWN, the size
+# that fits the model's 8k-token context, Thai included), the end of the passage before it (a table's column
+# headings, up to BEFORE) and the start of the one after (its next rows, up to AFTER)
+OWN, BEFORE, AFTER, TOTAL = 2000, 250, 450, 16000
+
+
+def _with_neighbours(conn, hits: list[dict]) -> dict[int, str]:
+    """Each hit's text with its neighbouring passages of the same document. A table is often cut between passages
+    (S.O. 1522(E) 2018: the M1 row in one, the 'nine or more seats' row in the next, the column headings before)."""
+    ids = [h["id"] for h in hits]
+    near = {
+        r["id"]: r
+        for r in conn.execute(
+            """SELECT h.id, p.content AS prev, n.content AS next FROM document_chunks h
+               LEFT JOIN document_chunks p ON p.regulation_id = h.regulation_id AND p.chunk_index = h.chunk_index - 1
+                    AND p.document_id IS NOT DISTINCT FROM h.document_id AND NOT p.is_boilerplate AND p.id <> ALL(%s)
+               LEFT JOIN document_chunks n ON n.regulation_id = h.regulation_id AND n.chunk_index = h.chunk_index + 1
+                    AND n.document_id IS NOT DISTINCT FROM h.document_id AND NOT n.is_boilerplate AND n.id <> ALL(%s)
+               WHERE h.id = ANY(%s)""",
+            (ids, ids, ids),
+        )
+    }
+    out = {h["id"]: (h["content"] or "")[:OWN] for h in hits}
+    left = TOTAL - sum(len(t) for t in out.values())
+    for h in hits:  # best sources first
+        r = near.get(h["id"]) or {}
+        prev = " ".join((r.get("prev") or "").split())[-min(BEFORE, max(left, 0)) :] if left > 0 else ""
+        left -= len(prev)
+        nxt = " ".join((r.get("next") or "").split())[: min(AFTER, max(left, 0))] if left > 0 else ""
+        left -= len(nxt)
+        out[h["id"]] = (f"…{prev} " if prev else "") + out[h["id"]] + (f" {nxt}…" if nxt else "")
+    return out
+
+
 def _answer(conn, q: str, cc: str) -> tuple[dict, list[dict]]:
     from pydantic import BaseModel
 
@@ -1234,8 +1268,9 @@ def _answer(conn, q: str, cc: str) -> tuple[dict, list[dict]]:
                 parts.append(f"in force / mandatory from {h['effective_date']}")
             return " | ".join(str(p) for p in parts if p)
 
+        text = _with_neighbours(conn, hits)
         ctx = "\n\n".join(
-            f"[{i + 1}] {h['canonical_id']} ({facts(h)}) clause {h['clause_no']}: {h['content'][:2000]}"
+            f"[{i + 1}] {h['canonical_id']} ({facts(h)}) clause {h['clause_no']}: {text[h['id']]}"
             for i, h in enumerate(hits)
         )
         try:

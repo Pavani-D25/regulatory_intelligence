@@ -61,9 +61,18 @@ AIS_OP = re.compile(
     r"^(?:\d+(?:\.\d+)*\s+)?((?:clause|annex|annexure|table|para(?:graph)?|figure|appendix|scope|page)\b[^\n]{0,80})",
     re.I,
 )
-DUTY = re.compile(r"\b(shall|must|is required to|are required to|mandatory|prohibited|not be permitted)\b", re.I)
+# duties in English and Malay (JPJ / DOE documents: hendaklah = shall, mesti = must, wajib = mandatory, dikehendaki =
+# is required, dilarang / tidak dibenarkan = prohibited / not permitted); not "mandatori", the heading of a standards
+# table ("STANDARD MANDATORI")
+DUTY = re.compile(
+    r"\b(shall|must|is required to|are required to|mandatory|prohibited|not be permitted"
+    r"|hendaklah|mesti|wajib|dikehendaki|dilarang|tidak dibenarkan)\b",
+    re.I,
+)
 WEIGHT = re.compile(
-    r"vehicle|fitted|compl[yi]|manufactur|test|approv|certificat|register|category|emission|safety|valid", re.I
+    r"vehicle|fitted|compl[yi]|manufactur|test|approv|certificat|register|category|emission|safety|valid"
+    r"|kenderaan|komponen|kelulusan|mematuhi|pematuhan|pengilang|ujian|pendaftaran|pelepasan|keselamatan|standard",
+    re.I,
 )
 DATE = re.compile(
     r"(?:on and after|on or after|with effect from|w\.e\.f\.?|from|not later than|by|before|till|until|upto|up to)\s+"
@@ -73,7 +82,10 @@ DATE = re.compile(
 )
 STANDARD = re.compile(
     r"\b(AIS[- ]?\d{3}(?:\s*\(Part\s*\d+\))?(?:\s*\(Rev\.?\s*\d+\))?|IS\s?:?\s?\d{3,5}(?:\s*\(Part\s*\d+\))?(?::\s?\d{4})?"
-    r"|(?:UN\s?)?ECE\s?R\s?\d{1,3}|UN\s?R\s?\d{1,3}|ISO\s?\d{3,5}(?:-\d+)?(?::\d{4})?|TAP[- ]115/116)",
+    r"|(?:UN\s?)?ECE\s?R\s?\d{1,3}|UN\s?R\s?\d{1,3}|ISO\s?\d{3,5}(?:-\d+)?(?::\d{4})?|TAP[- ]115/116"
+    # Malaysia: "Peraturan United Nations (UN) R22", Malaysian Standard "MS 1" / "MS 1979:2015"
+    r"|UN\)\s?R\s?\d{1,3}|MS\s?\d{1,5}(?::\s?\d{4})?(?=\s*[:,;.)]|\s+[A-Z])"
+    r"|TIS\s?\d{1,5}(?:-\d{4})?)",
 )
 HEADING = re.compile(r"^(\d{1,2}(?:\.\d{1,2})?)\.?\s+([A-Z][A-Za-z ,/&()'-]{3,70})$")
 CLASS_NAME = {
@@ -95,6 +107,12 @@ CLASS_NAME = {
     "REPORT": "a report",
     "FORM_TEMPLATE": "a form",
     "BIS_REGULATION": "a BIS regulation",
+    "TIS_STANDARD": "a Thai Industrial Standard (TIS)",
+    "WTO_TBT_NOTIFICATION": "a WTO TBT notification",
+    "MY_ACT": "a Malaysian Act",
+    "MY_SUBSIDIARY_LEGISLATION": "Malaysian subsidiary legislation (regulations)",
+    "MY_GUIDELINE": "a Malaysian guideline / procedure",
+    "MY_FORM": "a Malaysian application form",
     "OTHER": "a regulatory document",
 }
 SCOPES = {
@@ -255,7 +273,7 @@ def purpose(text: str, doc_class: str) -> str | None:
         "NOTIFICATION_EXEMPTION",
         "OTHER",
         "REPORT",
-    ):
+    ) or doc_class.startswith(("MY_", "TIS_")):
         m = re.search(r"(?:Subject|Sub)\s*[:.-]\s*(.{20,300}?)(?:\s{2,}|Sir|Madam|$)", text)
         if m:
             return _short(m.group(1), 300)
@@ -274,7 +292,10 @@ def dates_in_text(text: str) -> list[str]:
 
 
 def standards(text: str, known: list[str]) -> list[str]:
-    found = [WS.sub(" ", m.group(1)).replace("AIS ", "AIS-") for m in STANDARD.finditer(text)]
+    found = [
+        WS.sub(" ", m.group(1)).replace("AIS ", "AIS-").replace("UN) ", "UN ").replace("UN)", "UN ")
+        for m in STANDARD.finditer(text)
+    ]
     return _uniq([*known, *found], 25)
 
 

@@ -286,6 +286,13 @@ def retire_document(conn: psycopg.Connection, doc_id: int) -> None:
                     WHERE entity='regulation' AND entity_id=%s AND resolved_at IS NULL""",
         (doc_id,),
     )
+    # an Ask AI citation of this document that names nothing else once it is gone (its passage was rebuilt, link
+    # cleared by migration 0028, or is one of this document's own passages) goes with it
+    conn.execute(
+        "DELETE FROM assistant_message_citations WHERE regulation_id=%s AND (document_chunk_id IS NULL OR "
+        "document_chunk_id IN (SELECT id FROM document_chunks WHERE regulation_id=%s))",
+        (doc_id, doc_id),
+    )
     for table, col in (
         ("regulation_changes", "regulation_id"),
         ("raw_ingestion_records", "regulation_id"),
@@ -294,11 +301,6 @@ def retire_document(conn: psycopg.Connection, doc_id: int) -> None:
         ("assistant_message_citations", "regulation_id"),
     ):
         conn.execute(f"UPDATE {table} SET {col}=NULL WHERE {col}=%s", (doc_id,))
-    conn.execute(
-        "DELETE FROM assistant_message_citations WHERE regulation_id IS NULL AND document_chunk_id IN "
-        "(SELECT id FROM document_chunks WHERE regulation_id=%s)",
-        (doc_id,),
-    )
     conn.execute("DELETE FROM regulations WHERE id=%s", (doc_id,))
 
 

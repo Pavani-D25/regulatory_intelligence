@@ -230,6 +230,39 @@ def test_clause_chunks_and_boilerplate():
     ch = chunk_pages([PageText(1, text).analyse()])
     assert [c.clause_no for c in ch][:2] == ["1", "2"]
     assert ch[0].heading.startswith("SCOPE")
+    assert ch[-1].is_boilerplate and not ch[0].is_boilerplate
+
+
+def test_gazette_header_does_not_hide_the_notification():
+    from regtrack.pipeline.chunk import is_boilerplate
+
+    body = (
+        "S.O. 1997(E).- In exercise of the powers conferred by sub-section (1) of section 112 of the Motor Vehicles "
+        "Act, 1988, the Central Government hereby fixes the maximum speed for motor vehicles used for carriage of "
+        "passengers comprising nine or more seats, as specified in the Table below."
+    )
+    # the running header on its own line, then the real text: searchable
+    assert not is_boilerplate("2 THE GAZETTE OF INDIA : EXTRAORDINARY [PART II-SEC. 3(ii)]\n" + body)
+    # header and text run together on one line (text layer without line breaks): searchable
+    assert not is_boilerplate("THE GAZETTE OF INDIA : EXTRAORDINARY " + body)
+    # a page that is only the header / footer and the printer's line: not searchable
+    assert is_boilerplate(
+        "REGISTERED No. DL-33004/99\nThe Gazette of India\nEXTRAORDINARY\nPUBLISHED BY AUTHORITY\n"
+        "Printed by the Manager, Government of India Press, Ring Road, Mayapuri, New Delhi-110064"
+    )
+    # an amendment-history footnote cites the Gazette: searchable
+    assert not is_boilerplate(
+        "1. Vide S.O. 814(E), dated 22-8-2001, published in the Gazette of India, Ext., Pt. II, S.3(ii).\n"
+        "2. Substituted for DIN 1745/DIN 1783 or ISO 7591, as updated from time to time, by S.O. 1041(E), "
+        "dated 16-10-2001, published in the Gazette of India, Ext., Pt. II, S.3(ii), dated 16-10-2001."
+    )
+    # "representing" in a sentence is no committee list
+    assert not is_boilerplate(
+        "7.1.2. A number of child seats available in the local market will be used to assess vehicle to CRS "
+        "compatibility and Q Series dummies representing 6 and 10 years old children will assess dynamic performance."
+    )
+    # front matter stays out whatever else is on the page
+    assert is_boilerplate("COMPOSITION OF AISC PANEL\nConvener Representing ARAI\n" + body)
 
 
 def test_categories_from_text():

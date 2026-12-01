@@ -193,6 +193,13 @@ python -m regtrack.cli check-sources                # every line OK? (FAIL = tha
 python -m regtrack.cli crawl --country all          # first full scrape now, instead of waiting for the schedule
 ```
 
+A server whose data was processed before 2026-12-01 also runs, once (both are safe to repeat):
+
+```bash
+python -m regtrack.cli reflag-boilerplate           # passages a gazette page header had hidden from search
+python -m regtrack.cli run --country all --stage embed   # AI-index the passages that came back
+```
+
 Admin › Connected sources (per country) then shows each source's last sync and whether its auto-sync is running.
 TH_LOCAL / MY_LOCAL read hand-saved files from `IMPORT_DIR` and are skipped on a machine without that folder.
 

@@ -29,13 +29,36 @@ MIN_CHARS = 120
 CLAUSE = re.compile(r"^\s*((?:\d{1,2}\.){0,4}\d{1,2}\.?)\s+([A-Z][^\n]{2,120})?", re.M)
 ANNEX = re.compile(r"^\s*(ANNEX(?:URE)?\s*[\-:]?\s*[A-Z0-9]{1,3})\b[^\n]*", re.M | re.I)
 NOTIF_PARA = re.compile(r"^\s*(\(\d{1,2}\)|\d{1,2}\.)\s+", re.M)
-BOILER = re.compile(
+# front matter: an AIS committee list or status chart - the whole passage is no requirement
+FRONT_MATTER = re.compile(
     r"composition\s+of\s+(?:the\s+)?(?:AISC|committee|panel)|status\s+chart\s+of\s+the\s+standard|"
-    r"members?\s+of\s+(?:the\s+)?(?:AISC|committee)|REGISTERED\s+No\.|Gazette\s+of\s+India|"
-    r"Uploaded\s+by\s+Dte\.\s+of\s+Printing|Digitally\s+signed\s+by|PUBLISHED\s+BY\s+AUTHORITY|"
-    r"Printed\s+by\s+the\s+Manager|Controller\s+of\s+Publications|Representing|Convener",
+    # the committee list's column headings, capitalised (not "dummies representing 6 year old children")
+    r"members?\s+of\s+(?:the\s+)?(?:AISC|committee)|(?-i:\bRepresenting\b|\bConven[eo]r\b)",
     re.I,
 )
+# the gazette's running header / footer and signature stamps, printed on every page around the real text
+PRINT_LINE = re.compile(
+    # the header "THE GAZETTE OF INDIA : EXTRAORDINARY" or the masthead alone on its line - not a citation such as
+    # "published in the Gazette of India, Ext." in an amendment-history footnote
+    r"REGISTERED\s+No\.|GAZETTE\s+OF\s+INDIA\s*[:\-–—]\s*EXTRAORDINARY|^\s*\d*\s*(?:THE\s+)?Gazette\s+of\s+India\s*$|"
+    r"Uploaded\s+by\s+Dte\.\s+of\s+Printing|Digitally\s+signed\s+by|"
+    r"PUBLISHED\s+BY\s+AUTHORITY|Printed\s+by\s+the\s+Manager|Controller\s+of\s+Publications",
+    re.I | re.M,
+)
+MIN_SUBSTANCE = 150  # letters left once the print lines are removed: less is a header / footer page
+
+
+def is_boilerplate(text: str) -> bool:
+    """Front matter, or a passage that is little more than the gazette's header / footer. A page header on the
+    first line of real text does not discard it (S.O. 1997(E) 2014: the header, then the whole notification)."""
+    if FRONT_MATTER.search(text[:600]):
+        return True
+    if not PRINT_LINE.search(text):
+        return False
+    # a print line is dropped unless it is long, i.e. the header run together with the text that follows it
+    rest = "\n".join(ln for ln in text.splitlines() if len(ln) > 160 or not PRINT_LINE.search(ln))
+    rest = PRINT_LINE.sub(" ", rest)
+    return len(re.findall(r"[A-Za-z฀-๿]", rest)) < MIN_SUBSTANCE
 
 
 @dataclass
@@ -88,9 +111,7 @@ def chunk_pages(pages: list[PageText], notification: bool = False, all_scripts: 
             # long clauses are cut at paragraph boundaries
             parts = [text] if len(text) <= MAX_CHARS else _cut(text)
             for part in parts:
-                chunks.append(
-                    Chunk(len(chunks), clause, heading, cur[0][0], cur[-1][0], part, bool(BOILER.search(part[:600])))
-                )
+                chunks.append(Chunk(len(chunks), clause, heading, cur[0][0], cur[-1][0], part, is_boilerplate(part)))
         cur = []
 
     for pg, ln in lines:
@@ -146,11 +167,7 @@ def stage_chunk(conn: psycopg.Connection, f: dict) -> str:
         if old and old != [c.content for c in chunks]:
             # the document's page range changed (e.g. a re-split found another amendment): rebuild its chunks
             # an Ask AI answer that cited one of the old chunks keeps its regulation, loses only the chunk link
-            conn.execute(
-                """UPDATE assistant_message_citations SET document_chunk_id=NULL WHERE document_chunk_id IN
-                            (SELECT id FROM document_chunks WHERE regulation_id=%s AND document_id=%s)""",
-                (doc["id"], f["id"]),
-            )
+            # (ON DELETE SET NULL, migration 0028)
             conn.execute("DELETE FROM document_chunks WHERE regulation_id=%s AND document_id=%s", (doc["id"], f["id"]))
         write_chunks(conn, doc, f["id"], chunks, offset_for(conn, doc["id"], f["id"]))
     set_stage(conn, f["id"], "chunked")
@@ -227,6 +244,24 @@ def sync_chunk_filters(conn: psycopg.Connection) -> int:
               AND ({" OR ".join(f"c.{k} IS DISTINCT FROM f.{k}" for k in FILTER_COLS)})"""
     )
     return cur.rowcount
+
+
+def reflag_boilerplate(conn: psycopg.Connection) -> dict:
+    """Re-check every stored passage with is_boilerplate() (`cli reflag-boilerplate`): passages chunked under an
+    older rule (before 2026-12-01 a gazette page header discarded the notification text after it) become searchable
+    again. Only rows whose flag changes are written, so a second run writes nothing; the embed stage then indexes the
+    passages that came back."""
+    on, off = [], []
+    for r in conn.execute("SELECT id, content, is_boilerplate FROM document_chunks"):
+        new = is_boilerplate(r["content"] or "")
+        if new != r["is_boilerplate"]:
+            (on if new else off).append(r["id"])
+    if on:
+        conn.execute("UPDATE document_chunks SET is_boilerplate = true WHERE id = ANY(%s)", (on,))
+    if off:
+        conn.execute("UPDATE document_chunks SET is_boilerplate = false WHERE id = ANY(%s)", (off,))
+    conn.commit()
+    return {"now_boilerplate": len(on), "now_searchable": len(off)}
 
 
 # ---------------------------------------------------------------------- embeddings
