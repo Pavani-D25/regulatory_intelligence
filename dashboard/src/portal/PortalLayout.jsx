@@ -5,7 +5,7 @@ import "./portal.css";
 import { Digest } from "./RegSummary";
 import ScheduleModal from "./ScheduleModal";
 import Icon, { NAV_ICON } from "./Icon";
-import { ago, Badge, fmt, fmtTime, YearFilter } from "./ui";
+import { ago, Badge, fmt, fmtTime, YearFilter, yearLabel } from "./ui";
 import Select from "./Select";
 
 export const COUNTRIES = [["IN", "India"], ["TH", "Thailand"], ["MY", "Malaysia"]];
@@ -591,7 +591,20 @@ export default function PortalLayout() {
               <UserMenu user={user} toast={toast} />
             </div>
           </header>
-          <div className="content"><div key={base} className="pagefade"><Outlet /></div></div>
+          <div className="content">
+            {(year || variant) && (
+              // the header filters are remembered per browser: say plainly that every count below is narrowed by them
+              <div className="filternote" role="status">
+                <span className="fn-ico" aria-hidden="true">⚑</span>
+                <span>Filtered view: showing only regulations
+                  {variant && <> specific to <b>{(VARIANTS.find(([v]) => v === variant) || [null, variant])[1]}</b> powertrains (rules for all vehicles are hidden)</>}
+                  {variant && year && " and"}
+                  {year && <> published in <b>{yearLabel(year)}</b></>}. Counts on every page are for this view.</span>
+                <button type="button" className="btn primary fn-clear" onClick={() => { setVariant(""); setYear(""); }}>Show all</button>
+              </div>
+            )}
+            <div key={base} className="pagefade"><Outlet /></div>
+          </div>
         </main>
       </div>
       <div className="portal"><Drawer id={drawer} onClose={closeDrawer} toast={toast} openReg={setDrawer} teams={meta?.teams} /></div>
