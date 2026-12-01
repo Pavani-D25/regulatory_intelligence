@@ -785,3 +785,28 @@ html[data-theme="dark"] .dlgroup.primary .dl-label { background: #2563eb; color:
 .brandlogo { filter: drop-shadow(0 6px 14px rgba(79, 70, 229, .35)); transition: transform .2s; }
 .brand:hover .brandlogo { transform: rotate(-4deg) scale(1.04); }
 .lg-logomark { filter: drop-shadow(0 8px 18px rgba(79, 70, 229, .4)); }
+
+/* dialogs over the page: a backdrop that clearly sets the page back (blurred and dimmed), and in dark mode a dialog
+   lighter than the page with a visible edge, so it stands out instead of merging with the cards behind it */
+.backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.backdrop.show { animation: fadein .18s ease both; }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+.sm-modal { animation: modalin .22s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes modalin { from { opacity: 0; transform: translate(-50%, calc(-50% + 12px)) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%); } }
+html[data-theme="dark"] .backdrop { background: rgba(2, 6, 23, .78); }
+html[data-theme="dark"] .sm-modal { background: #162033; border: 1px solid rgba(148, 163, 184, .22); box-shadow: 0 30px 80px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .03); }
+html[data-theme="dark"] .sm-head, html[data-theme="dark"] .sm-foot { border-color: rgba(148, 163, 184, .16); }
+html[data-theme="dark"] .sm-all { background: #1b263b; border-bottom-color: rgba(148, 163, 184, .16); }
+html[data-theme="dark"] .sm-row { border-bottom-color: rgba(148, 163, 184, .12); }
+html[data-theme="dark"] .sm-modal .select, html[data-theme="dark"] .sm-modal .sel-btn, html[data-theme="dark"] .sm-modal .btn.secondary { background: #0f172a; border-color: rgba(148, 163, 184, .25); }
+html[data-theme="dark"] .pf-panel, html[data-theme="dark"] .sel-pop, html[data-theme="dark"] .ms-pop, html[data-theme="dark"] .yf-pop { background: #162033; border-color: rgba(148, 163, 184, .22); box-shadow: 0 20px 50px rgba(0, 0, 0, .55); }
+@media (prefers-reduced-motion: reduce) { .backdrop.show, .sm-modal { animation: none; } }
+
+/* sidebar brand: the mark beside a two-line wordmark (both lines centred on it), the country scope as a pill below */
+.brand { gap: 12px; align-items: center; padding: 2px 6px 0; }
+.brand-word { display: flex; flex-direction: column; justify-content: center; line-height: 1.08; min-width: 0; }
+.brand-word .bw1 { font-size: 17px; font-weight: 800; letter-spacing: -.02em; color: #fff; }
+.brand-word .bw2 { font-size: 17px; font-weight: 500; letter-spacing: -.01em; color: #93c5fd; }
+.brand-scope { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; margin: 14px 6px 20px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .08); color: #cbd5e1; font-size: 11.5px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; }
+.bs-dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 3px rgba(52, 211, 153, .18); }
+@media (max-width: 760px) { .brand-word, .brand-scope { display: none; } .brand { justify-content: center; padding-bottom: 18px; } }

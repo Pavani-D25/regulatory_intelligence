@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { portal } from "../api";
 import Select from "./Select";
 
@@ -64,8 +65,10 @@ export default function ScheduleModal({ open, onClose, sources, options, onSaved
       onSaved(); onClose();
     } catch (e) { toast(`Could not save: ${e.message}`); } finally { setBusy(false); }
   };
-  return (
-    <>
+  // drawn at the top of the document, not inside the page: a page container's animation would otherwise confine the
+  // fixed backdrop to the page area, leaving the menu and the header undimmed
+  return createPortal(
+    <div className="portal">
       <div className="backdrop show" onClick={onClose} />
       <div className="sm-modal" role="dialog" aria-modal="true" aria-labelledby="sm-title">
         <div className="sm-head">
@@ -99,6 +102,7 @@ export default function ScheduleModal({ open, onClose, sources, options, onSaved
           </div>
         </div>
       </div>
-    </>
+    </div>,
+    document.body,
   );
 }

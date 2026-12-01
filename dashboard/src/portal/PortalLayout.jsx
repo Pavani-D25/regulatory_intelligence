@@ -553,7 +553,11 @@ export default function PortalLayout() {
     <Ctx.Provider value={{ openReg: setDrawer, toast, meta, version, country, countryName, year, variant, user }}>
       <div className="app portal">
         <aside className="sidebar">
-          <div className="brand"><Logo size={40} className="brandlogo" /><div><strong>Regulatory Intelligence</strong><small>{countryName} · Automotive</small></div></div>
+          <div className="brand" title="Regulatory Intelligence">
+            <Logo size={40} className="brandlogo" />
+            <span className="brand-word"><span className="bw1">Regulatory</span><span className="bw2">Intelligence</span></span>
+          </div>
+          <div className="brand-scope"><span className="bs-dot" aria-hidden="true" />{countryName} · Automotive</div>
           <nav className="nav">
             {NAV.map(([p, icon, label]) => (
               <button key={p} className={base === p ? "active" : ""} onClick={() => nav(p)} title={label}>
