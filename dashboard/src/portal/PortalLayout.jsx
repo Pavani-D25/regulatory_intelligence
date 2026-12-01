@@ -291,7 +291,7 @@ function Drawer({ id, onClose, toast, openReg, teams }) {
               </div>
               <div className="actions" style={{ marginTop: 10 }}>
                 {d.file && <DownloadChoice label="Original" options={originalOptions(d.file, fileUrl)} />}
-                <DownloadChoice label="Summary" options={[["PDF", regSummaryPdfUrl(d.canonical_id)], ["Word", regSummaryPdfUrl(d.canonical_id, false, "docx")]]} />
+                <DownloadChoice label="Summary" options={[["PDF", regSummaryPdfUrl(d.canonical_id, true), true], ["Word", regSummaryPdfUrl(d.canonical_id, false, "docx")]]} />
                 <button className="btn ghost" onClick={() => { onClose(); nav(docPath(d.canonical_id)); }}>Full record →</button>
               </div>
             </>

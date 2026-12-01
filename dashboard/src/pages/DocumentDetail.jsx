@@ -66,7 +66,7 @@ export default function DocumentDetail() {
         {best && (
           <div className="flex gap-2">
             <Button as="a" href={fileUrl(best.sha256, false, String(best.ext).toLowerCase() !== "pdf")} target="_blank" rel="noreferrer">Open original ↗</Button>
-            <DownloadChoice label="Download" options={originalOptions(best, fileUrl)} />
+            <DownloadChoice label="Original" options={originalOptions(best, fileUrl)} />
           </div>
         )}
       </div>

@@ -26,13 +26,14 @@ export function ago(t) {
   return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 }
 
-// a download in a choice of formats: "⤓ <label>  [PDF] [Word]"; options: [text, href, open in a new tab?]
+// a file in a choice of formats: "<label>  [PDF ↗] [Word ⤓]"; options: [text, href, open in a new tab (else download)]
 export function DownloadChoice({ label, options, primary = false }) {
   return (
     <span className={`dlgroup${primary ? " primary" : ""}`} role="group" aria-label={`${label}: choose a format`}>
-      <span className="dl-label">⤓ {label}</span>
+      <span className="dl-label">{label}</span>
       {options.map(([text, href, newTab]) => (
-        <a key={text} href={href} title={`${label} as ${text}`} {...(newTab ? { target: "_blank", rel: "noreferrer" } : {})}>{text}</a>))}
+        <a key={text} href={href} title={newTab ? `Open the ${label.toLowerCase()} as ${text} in a new tab` : `Download the ${label.toLowerCase()} as ${text}`}
+          {...(newTab ? { target: "_blank", rel: "noreferrer" } : {})}>{text} <span aria-hidden="true">{newTab ? "↗" : "⤓"}</span></a>))}
     </span>
   );
 }
@@ -41,9 +42,12 @@ export function DownloadChoice({ label, options, primary = false }) {
 export function originalOptions(file, url) {
   if (!file) return [];
   const ext = String(file.ext || "").toLowerCase();
-  if (ext === "pdf") return [["PDF", url(file.sha256, true)]];
-  const kind = ext === "doc" || ext === "docx" ? "Word" : ext === "html" || ext === "htm" ? "Web page" : ext.toUpperCase();
-  return [["PDF", url(file.sha256, true, true)], [kind, url(file.sha256, true)]];
+  // PDF opens to read in a new tab (a Word / web-page original: its converted copy); Word downloads (a browser
+  // cannot show it); a web page opens as itself
+  if (ext === "pdf") return [["PDF", url(file.sha256), true]];
+  if (ext === "html" || ext === "htm") return [["PDF", url(file.sha256, false, true), true], ["Web page", url(file.sha256), true]];
+  const kind = ext === "doc" || ext === "docx" ? "Word" : ext.toUpperCase();
+  return [["PDF", url(file.sha256, false, true), true], [kind, url(file.sha256, true)]];
 }
 
 // how long until a time to come ("in 9 h"; "due now" once it has passed)
