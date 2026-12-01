@@ -5,6 +5,7 @@ import { usePortal } from "../PortalLayout";
 import useLoad from "../../useLoad";
 import { ago, Card, Loading } from "../ui";
 import Icon from "../Icon";
+import AnswerText, { SourceCards } from "../AnswerText";
 
 const welcome = (name) => ({ role: "ai", text: `Ask about ${name} vehicle regulations. Answers cite the regulation and clause they come from.` });
 
@@ -74,22 +75,24 @@ export default function AskAI() {
               </div>
             )}
             {msgs.map((m, i) => (msgs.length === 1 && i === 0 && !busy) ? null : (
-              <div key={i} className={`msg ${m.role}`}>
-                <div className="role">{m.role === "ai" ? (m.mode === "qwen" ? "REGULATORY AI" : "REGULATORY SEARCH") : "YOU"}</div>
-                {m.text}
-                {m.sources?.length > 0 && (
-                  <div className="sourcechips">
-                    {[...new Map(m.sources.map((s) => [s.canonical_id, s])).values()].slice(0, 6).map((s) => (
-                      <button key={s.canonical_id} className="pill blue" style={{ border: 0, cursor: "pointer" }} onClick={() => openReg(s.canonical_id)}
-                        title={s.title}>{s.canonical_id}{s.clause ? ` · cl. ${s.clause}` : ""}</button>
-                    ))}
-                  </div>
-                )}
-                {m.note && <div className="aitag" style={{ marginTop: 6 }}>✦ {m.note}</div>}
+              <div key={i} className={`chatrow ${m.role}`}>
+                <span className={`avatar ${m.role}`} aria-hidden="true">{m.role === "ai" ? <Icon name="ai" size={16} /> : "You"}</span>
+                <div className={`msg ${m.role}`}>
+                  <div className="role">{m.role === "ai" ? (m.mode === "search" ? "REGULATORY SEARCH" : "REGULATORY AI") : "YOU"}</div>
+                  {m.role === "ai" ? <AnswerText text={m.text} sources={m.sources} onOpen={openReg} /> : m.text}
+                  {m.sources?.length > 0 && (
+                    <>
+                      <div className="srchead">Sources</div>
+                      <SourceCards sources={m.sources} onOpen={openReg} />
+                    </>
+                  )}
+                  {m.note && <div className="aitag" style={{ marginTop: 8 }}>✦ {m.note}</div>}
+                </div>
               </div>
             ))}
-            {busy && <div className="msg ai"><div className="role">REGULATORY AI</div>
-              <span className="ai-typing" aria-label="Searching"><i /><i /><i /></span> Searching the regulations…</div>}
+            {busy && <div className="chatrow ai"><span className="avatar ai" aria-hidden="true"><Icon name="ai" size={16} /></span>
+              <div className="msg ai"><div className="role">REGULATORY AI</div>
+                <span className="ai-typing" aria-label="Searching"><i /><i /><i /></span> Searching the regulations and writing an answer…</div></div>}
             <div ref={end} />
           </div>
           <div className="composer">
@@ -105,7 +108,7 @@ export default function AskAI() {
                 {hist.conversations.slice(0, 8).map((c) => (
                   <button key={c.id} className={`taskitem ${c.id === conv ? "active" : ""}`} style={{ cursor: "pointer", background: c.id === conv ? "var(--blueSoft)" : "var(--surface)", textAlign: "left" }}
                     onClick={() => open(c.id)}>
-                    <div className="itemmain"><div><strong style={{ fontSize: 12 }}>{(c.first_question || "—").slice(0, 70)}</strong>
+                    <div className="itemmain"><div><strong className="histq" style={{ fontSize: 12 }}>{c.first_question || "—"}</strong>
                       <small>{c.questions} question{c.questions === 1 ? "" : "s"} · {ago(c.last_at || c.started_at)}</small></div></div>
                   </button>
                 ))}

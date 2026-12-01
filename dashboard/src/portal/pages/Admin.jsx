@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { portal } from "../../api";
 import useLoad from "../../useLoad";
 import { usePortal } from "../PortalLayout";
-import { ago, Badge, Card, ErrorBox, fmtTime, Kpi, Loading } from "../ui";
+import { ago, Badge, Card, ErrorBox, fmtTime, Kpi, Loading, until } from "../ui";
+import Icon from "../Icon";
 import Select from "../Select";
 import ScheduleModal from "../ScheduleModal";
 
@@ -56,12 +57,18 @@ export default function Admin() {
         <Card title="Regulatory Sources" sub="Public sources only · polite crawling (1–2 s, backoff)">
           <div className="stack">
             {data.sources.filter((x) => !x.reference_reason).map((x) => (
-              <div key={x.code} className="sourceitem">
-                <div className="itemmain"><span className="dot" style={{ background: x.last_status === "ok" ? "#22c55e" : x.last_status === "partial" ? "#f59e0b" : "#cbd5e1" }} />
-                  <div><strong style={{ fontSize: 12 }}>{x.name}</strong>
-                    <small>{x.code} · {x.crawler ? x.schedule_label : "one-time import"} · {x.sightings} files seen · last run {x.last_run_at ? fmtTime(x.last_run_at) : "never"}
-                      {x.next_due && <> · next due {fmtTime(x.next_due)}</>}</small></div></div>
-                <span style={{ display: "flex", gap: 5 }}>{x.overdue && <Badge v="overdue" tone="red" />}<Badge v={x.last_status || "not run"} tone={x.last_status ? undefined : "blue"} /></span>
+              <div key={x.code} className={`sourceitem src2 ${x.last_status || "none"}`}>
+                <div className="itemmain">
+                  <span className="src-ico" aria-hidden="true"><Icon name={x.crawler ? "layers" : "file"} size={17} /></span>
+                  <div style={{ minWidth: 0 }}><strong className="src-name">{x.name}</strong>
+                    <div className="src-meta">
+                      <span className="src-chip mono">{x.code}</span>
+                      <span className="src-chip">⏱ {x.crawler ? x.schedule_label : "one-time import"}</span>
+                      <span className="src-chip">📄 {Number(x.sightings || 0).toLocaleString()} files</span>
+                      <span className="src-when" title={x.last_run_at ? fmtTime(x.last_run_at) : ""}>last run <b>{x.last_run_at ? ago(x.last_run_at) : "never"}</b></span>
+                      {x.next_due && <span className="src-when" title={fmtTime(x.next_due)}>next <b>{until(x.next_due)}</b></span>}
+                    </div></div></div>
+                <span style={{ display: "flex", gap: 5, flex: "none" }}>{x.overdue && <Badge v="overdue" tone="red" />}<Badge v={x.last_status || "not run"} tone={x.last_status ? undefined : "blue"} /></span>
               </div>
             ))}
           </div>

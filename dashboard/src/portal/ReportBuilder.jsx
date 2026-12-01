@@ -5,12 +5,14 @@ import { RegSummaryView } from "./RegSummary";
 import { usePortal } from "./PortalLayout";
 import { Card, fmt, MultiSelect, yearLabel, YearFilter } from "./ui";
 import Select from "./Select";
+import Icon from "./Icon";
 
 const TYPES = [
   ["regulation", "Regulations", "One or several regulations in detail: facts, impact and KPI, obligations, related documents, versions"],
   ["category", "Vehicle category", "Everything for one category (L1, L2, M1, N1…): figures, topics, upcoming dates, changes, register"],
   ["topic", "Topic", "Everything on one topic (emission, braking, lighting…): figures, categories, upcoming dates, changes, register"],
 ];
+const TYPE_ICON = { regulation: "regulations", category: "vehicle", topic: "template" };
 const POWERTRAINS = [["", "All powertrains"], ["ev", "EV"], ["hybrid", "Hybrid"], ["ice", "ICE"]];
 const MAX = 25; // regulations per report (the API's MAX_SUMMARIES)
 const LIST = 200; // rows the picker shows before asking to narrow the search
@@ -168,8 +170,10 @@ export default function ReportBuilder() {
         <div className="rb-step"><span className="rb-num">1</span><strong>Report type</strong></div>
         <div className="rb-types">
           {TYPES.map(([t, label, desc]) => (
-            <button key={t} className={`rb-type ${type === t ? "on" : ""}`} onClick={() => choose(t)}>
+            <button key={t} className={`rb-type ${type === t ? "on" : ""}`} onClick={() => choose(t)} aria-pressed={type === t}>
+              <span className="rb-ico" aria-hidden="true"><Icon name={TYPE_ICON[t]} size={18} /></span>
               <b>{label}</b><span>{desc}</span>
+              {type === t && <span className="rb-check" aria-hidden="true">✓</span>}
             </button>))}
         </div>
 

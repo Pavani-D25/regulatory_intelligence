@@ -26,6 +26,14 @@ export function ago(t) {
   return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 }
 
+// how long until a time to come ("in 9 h"; "due now" once it has passed)
+export function until(t) {
+  if (!t) return "—";
+  const m = Math.round((new Date(t).getTime() - Date.now()) / 60000);
+  if (m <= 0) return "due now";
+  return m < 60 ? `in ${m} min` : m < 2880 ? `in ${Math.round(m / 60)} h` : `in ${Math.round(m / 1440)} d`;
+}
+
 // local date-time with the browser's own time-zone name (e.g. "08 Oct, 04:16 GMT+5:30")
 export function fmtTime(t) {
   if (!t) return "—";
