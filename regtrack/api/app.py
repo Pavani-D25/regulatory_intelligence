@@ -86,9 +86,28 @@ def _rows(sql: str, args: list | tuple = ()) -> list[dict]:
 
 @app.get("/health")
 def health() -> dict:
+    """Up, and whether each country's auto-sync (python -m regtrack.cli schedule) is running: its heartbeat is
+    recent. Public, so a deployment can be checked without signing in; it shows no data beyond counts and times."""
+    from datetime import datetime, timedelta
+
+    from regtrack.scheduler import CRAWLERS_BY_COUNTRY, HEARTBEAT_MIN
+
+    beats = {
+        r["key"].rsplit("_", 1)[-1]: r["value"]
+        for r in _rows("SELECT key, value #>> '{}' AS value FROM app_settings WHERE key LIKE 'scheduler_heartbeat_%%'")
+    }
+    now = datetime.now().astimezone()
+    auto_sync = {}
+    for cc in CRAWLERS_BY_COUNTRY:
+        beat = datetime.fromisoformat(beats[cc]) if beats.get(cc) else None
+        auto_sync[cc] = {
+            "running": bool(beat and now - beat < timedelta(minutes=2 * HEARTBEAT_MIN + 1)),
+            "last_heartbeat": beat.isoformat() if beat else None,
+        }
     return {
         "ok": True,
         "documents": _rows(f"SELECT count(*) AS n FROM regulations g WHERE {country.region_sql('g')}")[0]["n"],
+        "auto_sync": auto_sync,
     }
 
 

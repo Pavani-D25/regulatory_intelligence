@@ -34,7 +34,7 @@ export default function Admin() {
   const schLabel = !sch.auto_sync ? "Paused" : sch.alive ? "Running" : "Not running";
   return (
     <section className="view">
-      <ScheduleModal open={plan} onClose={() => setPlan(false)} sources={data.sources} options={data.schedule_options}
+      <ScheduleModal open={plan} onClose={() => setPlan(false)} sources={data.sources} options={data.schedule_options} scheduler={data.scheduler}
         onSaved={() => setTick((t) => t + 1)} toast={toast} />
       <div className="pagehead">
         <div><h1>Admin</h1><p>Sources and ingestion jobs.</p></div>

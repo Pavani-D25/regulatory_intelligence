@@ -60,6 +60,7 @@ def crawlers(cc: str | None = None) -> dict[str, str]:
 
 
 HEARTBEAT_MIN = 5
+REPORT_CHECK_MIN = 15  # how often due scheduled reports are looked for (a new schedule's first report)
 
 
 def crawl_source(code: str, cc: str | None = None) -> dict:
@@ -216,7 +217,13 @@ def main() -> int:
     sched.add_job(_catch_up, "interval", hours=1, id="pipeline", max_instances=1, coalesce=True)
     # scheduled reports (portal: Reports > Schedules) whose date has come
     sched.add_job(
-        _reports, "interval", hours=1, id="reports", max_instances=1, coalesce=True, next_run_time=_staggered(-2)
+        _reports,
+        "interval",
+        minutes=REPORT_CHECK_MIN,
+        id="reports",
+        max_instances=1,
+        coalesce=True,
+        next_run_time=_staggered(-2),
     )
     sched.add_job(
         heartbeat,

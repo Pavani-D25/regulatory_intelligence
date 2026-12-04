@@ -624,7 +624,7 @@ export default function PortalLayout() {
       </div>
       <div className="portal"><Drawer id={drawer} onClose={closeDrawer} toast={toast} openReg={setDrawer} teams={meta?.teams} /></div>
       <div className="portal">
-        <ScheduleModal open={!!plan} onClose={() => setPlan(null)} sources={plan?.sources || []} options={plan?.schedule_options}
+        <ScheduleModal open={!!plan} onClose={() => setPlan(null)} sources={plan?.sources || []} options={plan?.schedule_options} scheduler={plan?.scheduler}
           readOnly={user?.role !== "admin"} toast={toast}
           onSaved={() => { setVersion((v) => v + 1); portal.meta().then(setMeta).catch(() => {}); }} />
       </div>

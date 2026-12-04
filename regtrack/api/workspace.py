@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Body, HTTPException
 
 from regtrack import auth, country, segments
+from regtrack.api.params import CountryParam, resolve_country
 from regtrack.config import ROOT
 from regtrack.db import Jsonb, connect
 
@@ -275,13 +276,13 @@ def _kind_of(name: str) -> str:
 
 
 @router.get("/report-schedules")
-def report_schedules() -> dict:
+def report_schedules(cc: CountryParam = None) -> dict:
+    """The selected country's report schedules (the page's ?country=, not the server's default country)."""
     from regtrack.api.portal import REPORTS
 
+    cc = resolve_country(cc)
     with connect() as conn:
-        rows = _rows(
-            conn, SCHEDULE_SQL + " WHERE rg.code=%s ORDER BY s.is_active DESC, s.next_run_at", (country.code(),)
-        )
+        rows = _rows(conn, SCHEDULE_SQL + " WHERE rg.code=%s ORDER BY s.is_active DESC, s.next_run_at", (cc,))
         names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM teams")}
     for r in rows:
         r["kind"] = _kind_of(r["template"])
@@ -296,28 +297,30 @@ def report_schedules() -> dict:
 
 @router.post("/report-schedules")
 def add_report_schedule(body: dict = Body(...)) -> dict:
+    """A new schedule for the selected country. Its first report is written at the scheduler's next check (within
+    15 minutes: regtrack.scheduler.REPORT_CHECK_MIN), then one every period, so a new schedule shows a result the same day."""
     from regtrack.api.portal import REPORTS
 
+    cc = resolve_country(body.get("country"))
     kind, freq = body.get("kind"), body.get("frequency")
     teams = [int(t) for t in body.get("team_ids") or []]
     if kind not in REPORTS or freq not in FREQUENCIES or not teams:
         raise HTTPException(400, "a report, a frequency and at least one team are required")
     segment = (body.get("segment") or "").strip("/") or None
     try:
-        segments.resolve(country.code(), segment)
+        segments.resolve(cc, segment)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     with connect() as conn:
         sid = conn.execute(
             """INSERT INTO report_schedules (template_id, scope_region_id, frequency, recipients, next_run_at, parameters)
                VALUES ((SELECT id FROM report_templates WHERE name=%s), (SELECT id FROM regions WHERE code=%s), %s, %s,
-                       now() + %s, %s) RETURNING id""",
+                       now(), %s) RETURNING id""",
             (
                 REPORTS[kind],
-                country.code(),
+                cc,
                 freq,
                 Jsonb({"teams": teams}),
-                FREQUENCIES[freq],
                 Jsonb({"segment": segment} if segment else {}),
             ),
         ).fetchone()["id"]
@@ -353,6 +356,20 @@ def run_due_schedules(now: datetime | None = None) -> list[str]:
         due = _rows(conn, SCHEDULE_SQL + " WHERE s.is_active AND s.next_run_at <= %s ORDER BY s.next_run_at", (now,))
         team_names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM teams")}
     for s in due:
+        # claim the run first: every country's auto-sync checks the schedules, and only the one whose update moves
+        # next_run_at on writes the report (the others see it moved and skip it), so a report is never written twice
+        step = FREQUENCIES[s["frequency"]]
+        nxt = s["next_run_at"]
+        while nxt <= now:
+            nxt += step
+        with connect() as conn:
+            claimed = conn.execute(
+                "UPDATE report_schedules SET next_run_at=%s WHERE id=%s AND next_run_at=%s AND is_active RETURNING id",
+                (nxt, s["id"], s["next_run_at"]),
+            ).fetchone()
+            conn.commit()
+        if not claimed:
+            continue
         kind, cc = _kind_of(s["template"]), s["country"]
         owner = team_names.get(((s["recipients"] or {}).get("teams") or [None])[0]) or "Regulatory Affairs Team"
         try:
@@ -373,12 +390,7 @@ def run_due_schedules(now: datetime | None = None) -> list[str]:
                                 WHERE id=(SELECT max(id) FROM reports WHERE template_id=(SELECT id FROM report_templates WHERE name=%s))""",
                     (str(path), s["id"], s["template"]),
                 )
-            step = FREQUENCIES[s["frequency"]]
-            nxt = s["next_run_at"]
-            while nxt <= now:
-                nxt += step
-            conn.execute("UPDATE report_schedules SET next_run_at=%s WHERE id=%s", (nxt, s["id"]))
-            conn.commit()
+                conn.commit()
         if path:
             done.append(path.name)
     return done

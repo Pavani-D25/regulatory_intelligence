@@ -689,3 +689,36 @@ def test_follow_up_is_searched_with_the_question_before():
     assert _search_text("and from when?", earlier) == "Is ABS mandatory for L2 motorcycles? and from when?"
     assert _search_text("Which rules on lighting apply to N1 goods vehicles today?", earlier).startswith("Which")
     assert _search_text("from when?", None) == "from when?"
+
+
+def test_report_schedule_country_first_run_and_once(client):
+    """A schedule is saved for the selected country, its first report is due at once, and when every country's
+    auto-sync looks for due reports at the same moment the report is written once."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from regtrack.api.workspace import run_due_schedules
+    from regtrack.db import connect
+
+    team = client.get("/portal/meta").json()["teams"][0]["id"]
+    sid = client.post(
+        "/portal/report-schedules",
+        json={"country": "TH", "kind": "executive", "frequency": "weekly", "team_ids": [team]},
+    ).json()["id"]
+    try:
+        th = client.get("/portal/report-schedules", params={"country": "TH"}).json()["schedules"]
+        india = client.get("/portal/report-schedules", params={"country": "IN"}).json()["schedules"]
+        assert sid in [s["id"] for s in th] and sid not in [s["id"] for s in india]
+        with ThreadPoolExecutor(3) as pool:  # three auto-syncs at once
+            written = [n for names in pool.map(lambda _: run_due_schedules(), range(3)) for n in names]
+        assert sum(f"_schedule{sid}." in n for n in written) == 1
+        s = next(
+            x
+            for x in client.get("/portal/report-schedules", params={"country": "TH"}).json()["schedules"]
+            if x["id"] == sid
+        )
+        assert s["last_run_at"] is not None  # listed as run; the next one a week later
+    finally:
+        with connect() as conn:
+            conn.execute("DELETE FROM reports WHERE parameters->>'schedule_id' = %s", (str(sid),))
+            conn.execute("DELETE FROM report_schedules WHERE id=%s", (sid,))
+            conn.commit()

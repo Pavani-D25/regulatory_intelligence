@@ -1234,3 +1234,13 @@ html[data-theme="dark"] .ch-acts .ca-ic.danger:hover { background: rgba(220, 38,
 .ch-list, .ch-rows, .ch-row { min-width: 0; }
 .ch-wrap > * { min-width: 0; }
 .ch-meta > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* schedule dialog: the auto-sync is not running (or paused) on this server */
+.sm-warn { display: grid; gap: 3px; margin: 0 22px 4px; padding: 11px 14px; border-radius: 11px; background: #fef2f2; border: 1px solid #fecaca; color: #7f1d1d; font-size: 13px; line-height: 1.5; }
+.sm-warn strong { color: #b91c1c; }
+.sm-warn.paused { background: #fffbeb; border-color: #fde68a; color: #78350f; }
+.sm-warn.paused strong { color: #b45309; }
+html[data-theme="dark"] .sm-warn { background: rgba(220, 38, 38, .12); border-color: rgba(220, 38, 38, .4); color: #fecaca; }
+html[data-theme="dark"] .sm-warn strong { color: #fca5a5; }
+html[data-theme="dark"] .sm-warn.paused { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .4); color: #fde68a; }
+html[data-theme="dark"] .sm-warn.paused strong { color: #fcd34d; }

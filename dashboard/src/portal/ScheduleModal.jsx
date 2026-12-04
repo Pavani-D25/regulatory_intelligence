@@ -40,7 +40,9 @@ function When({ value, onChange, hours, disabled = false }) {
 
 // Admin › Scraping schedule: when each collected source is scraped (saved per source; the scheduler applies it within
 // 2 minutes, no restart). Manual sync is not affected.
-export default function ScheduleModal({ open, onClose, sources, options, onSaved, toast, readOnly = false }) {
+// scheduler: the auto-sync's state ({ alive, auto_sync, heartbeat }); when it is not running, the schedules below are
+// saved but nothing collects on them, so the dialog says so instead of looking like it worked
+export default function ScheduleModal({ open, onClose, sources, options, onSaved, toast, readOnly = false, scheduler }) {
   const collected = sources.filter((x) => x.crawler && x.schedule);
   const [draft, setDraft] = useState({});
   const [all, setAll] = useState({ mode: "interval", hours: 6 });
@@ -79,6 +81,20 @@ export default function ScheduleModal({ open, onClose, sources, options, onSaved
           <button className="close" aria-label="Close" onClick={onClose}>×</button>
         </div>
         {readOnly && <p className="sm-ro">You can view the schedule; only an admin can change it.</p>}
+        {scheduler && !scheduler.alive && (
+          <div className="sm-warn" role="alert">
+            <strong>Auto-sync is not running on this server</strong>
+            <span>Schedules are saved, but no source is collected automatically until the auto-sync process is started
+              ({"python -m regtrack.cli schedule"}, kept running like the API).
+              {scheduler.heartbeat ? ` It last reported ${new Date(scheduler.heartbeat).toLocaleString()}.` : " It has never reported on this server."} <b>Sync</b> still works.</span>
+          </div>
+        )}
+        {scheduler && scheduler.alive && !scheduler.auto_sync && (
+          <div className="sm-warn paused" role="status">
+            <strong>Auto-sync is paused</strong>
+            <span>The schedules below wait until it is switched back on (Admin › settings). <b>Sync</b> still works.</span>
+          </div>
+        )}
         {!readOnly && <div className="sm-all">
           <strong>All sources</strong>
           <When value={all} onChange={setAll} hours={options?.hours || [1, 3, 6, 12]} />

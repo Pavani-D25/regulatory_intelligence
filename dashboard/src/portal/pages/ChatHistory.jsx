@@ -12,7 +12,7 @@ import { ago, Card, ErrorBox, fmtTime, Kpi, Loading } from "../ui";
 // a chat can be read here (right), continued in Ask AI, renamed, pinned, exported or deleted (one or several).
 
 const PERIODS = [["", "Any time"], ["1", "Today"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]];
-const SHOWS = [["", "All chats"], ["pinned", "Pinned"], ["good", "Rated good"], ["bad", "Rated bad"], ["multi", "Follow-up conversations"]];
+const SHOWS = [["", "All chats"], ["pinned", "Pinned"], ["rated", "Rated answers"], ["good", "Rated good"], ["bad", "Rated bad"], ["multi", "With follow-up questions"]];
 const SORTS = [["recent", "Most recent"], ["oldest", "Oldest"], ["questions", "Most questions"], ["name", "Name A–Z"]];
 
 const titleOf = (c) => c.title || c.first_question || "Untitled chat";
@@ -101,6 +101,7 @@ export default function ChatHistory() {
       const t = new Date(c.last_at || c.started_at).getTime();
       if (period === "1" ? t < today.getTime() : since && t < since) return false;
       if (show === "pinned") return c.pinned;
+      if (show === "rated") return c.good > 0 || c.bad > 0;
       if (show === "good") return c.good > 0;
       if (show === "bad") return c.bad > 0;
       if (show === "multi") return c.questions > 1;
@@ -158,8 +159,10 @@ export default function ChatHistory() {
 
       <div className="kpis">
         <Kpi label="Chats" value={stats.chats} small={`${stats.week} active in the last 7 days`} corner="…" onClick={() => { setShow(""); setPeriod(""); }} active={!show && !period} hint="Show all chats" />
-        <Kpi label="Questions Asked" value={stats.questions} small="Across all chats" corner="?" tone="green" onClick={() => setShow(show === "multi" ? "" : "multi")} active={show === "multi"} hint="Show chats with follow-up questions" />
-        <Kpi label="Rated Answers" value={stats.good + stats.bad} small={`👍 ${stats.good} good · 👎 ${stats.bad} bad`} corner="✓" tone="amber" onClick={() => setShow(show === "bad" ? "" : "bad")} active={show === "bad"} hint="Show chats with an answer rated bad" />
+        {/* a count, not a filter: the list shows chats, and one chat holds one or more questions */}
+        <Kpi label="Questions Asked" value={stats.questions} small={`In ${stats.chats} chat${stats.chats === 1 ? "" : "s"} (a chat can hold follow-ups)`} corner="?" tone="green" />
+        <Kpi label="Rated Answers" value={stats.good + stats.bad} small={`👍 ${stats.good} good · 👎 ${stats.bad} bad`} corner="✓" tone="amber"
+          onClick={() => setShow(show === "rated" ? "" : "rated")} active={show === "rated"} hint="Show the chats with a rated answer" />
         <Kpi label="Regulations Cited" value={stats.regs} small="Distinct regulations in the answers" corner="L" tone="red" />
       </div>
 
