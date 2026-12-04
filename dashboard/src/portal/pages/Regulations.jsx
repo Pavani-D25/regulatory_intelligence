@@ -7,6 +7,7 @@ import { Badge, Card, ErrorBox, fmt, Kpi, Loading, MetricRows, MultiSelect, Offi
 import Select from "../Select";
 
 const PAGE = 50;
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const IMPACT_RANK = { High: 0, Medium: 1, Low: 2 };
 const STATUS_RANK = { "Action Required": 0, "Under Review": 1, "Impact Analysis": 2, Tracked: 3 };
 const COLS = [
@@ -48,6 +49,9 @@ export default function Regulations() {
   const [sort, setSort] = useState({ key: "effective", dir: -1 });
   const [page, setPage] = useState(0);
   const cats = [["", "All categories"], ...(meta?.categories || []).map((c) => [c.code, c.label])];
+  // the years the listed regulations were published in, newest first; the chosen year and month
+  const years = [...new Set((data?.rows || []).map((r) => (r.doc_date || "").slice(0, 4)).filter(Boolean))].sort().reverse();
+  const fYear = f.month.slice(0, 4), fMon = f.month.slice(5, 7);
   const rows = useMemo(() => {
     const r = (data?.rows || []).filter((x) => !f.month || (x.doc_date || "").startsWith(f.month));
     return [...r].sort((a, b) => {
@@ -98,13 +102,24 @@ export default function Regulations() {
         <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
           <span className="sub" style={{ margin: 0 }}>Vehicle segment</span>
           <SegmentPicker tree={meta?.segments} value={f.segment} onChange={(v) => set("segment", v)} />
+          {/* published year / month: the same filter a dashboard trend bar opens (?month=YYYY or YYYY-MM) */}
+          <span className="sub" style={{ margin: "0 0 0 8px" }}>Published</span>
+          <Select className="select" aria-label="Year published" value={fYear} onChange={(e) => set("month", e.target.value)}>
+            <option value="">All years</option>
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </Select>
+          <Select className="select" aria-label="Month published" value={fMon} disabled={!fYear}
+            title={fYear ? "Narrow the year to one month" : "Choose a year first"}
+            onChange={(e) => set("month", e.target.value ? `${fYear}-${e.target.value}` : fYear)}>
+            <option value="">{fYear ? "All months" : "Month"}</option>
+            {MONTHS.map((m, i) => <option key={m} value={String(i + 1).padStart(2, "0")}>{m}</option>)}
+          </Select>
         </div>
         <div style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
           <label className="sub" style={{ display: "flex", gap: 6, alignItems: "center", margin: 0 }}>
             <input type="checkbox" checked={f.history} onChange={(e) => set("history", e.target.checked ? "1" : "")} /> Show superseded documents ({k?.superseded ?? 0})</label>
           <label className="sub" style={{ display: "flex", gap: 6, alignItems: "center", margin: 0 }} title="Reports, AIS-007 form tables, lists and unclassified documents">
             <input type="checkbox" checked={f.reference} onChange={(e) => set("reference", e.target.checked ? "1" : "")} /> Show reference documents ({k?.reference ?? 0})</label>
-          {f.month && <span className="sub" style={{ margin: 0 }}>{f.month.length === 4 ? "Year" : "Month"} {f.month} · <button className="btn ghost" style={{ padding: 0 }} onClick={() => set("month", "")}>remove</button></span>}
         </div>
       </Card>
       {pending > 0 && <div className="banner">✦ <span>Every regulation has a detailed summary generated from its document text. The AI review adds a written summary and impact review for <b>{pending}</b> of {data.rows.length} regulations once LM Studio is connected; until then impact is rule-based.</span></div>}
