@@ -833,3 +833,16 @@ html[data-theme="dark"] .search-clear:hover { background: #475569; color: #fff; 
 
 /* the search field itself stays borderless inside its box (the box shows the focus ring) */
 .topbar .search input, .topbar .search input:focus { border: 0 !important; box-shadow: none !important; outline: none !important; background: transparent !important; padding-left: 0; padding-right: 0; }
+
+/* clickable KPI tiles: open / show the regulations they count */
+.kpi.clickable { cursor: pointer; position: relative; transition: transform .15s, box-shadow .15s, border-color .15s; }
+.kpi.clickable:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+.kpi.clickable:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.kpi.active { border-color: #93c5fd; box-shadow: 0 0 0 3px rgba(37, 99, 235, .15), var(--shadow); }
+.kpi-go { position: absolute; right: 14px; bottom: 12px; font-size: 11px; font-weight: 700; color: #2563eb; opacity: 0; transform: translateX(-4px); transition: opacity .15s, transform .15s; }
+.kpi.clickable:hover .kpi-go, .kpi.active .kpi-go { opacity: 1; transform: none; }
+html[data-theme="dark"] .kpi-go { color: #93c5fd; }
+html[data-theme="dark"] .kpi.active { border-color: #3b82f6; }
+.shownote { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; font-size: 13.5px; }
+.shownote .btn { padding: 4px 10px; }
+html[data-theme="dark"] .shownote { background: rgba(59, 130, 246, .12); border-color: rgba(59, 130, 246, .35); color: #bfdbfe; }

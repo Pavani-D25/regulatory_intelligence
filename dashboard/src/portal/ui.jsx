@@ -82,12 +82,20 @@ function useCountUp(value, ms = 700) {
   return target === null ? value : shown;
 }
 
-export function Kpi({ label, value, small, corner, tone = "" }) {
+// a KPI tile; with onClick it opens the regulations it counts (active: that set is what is shown now)
+export function Kpi({ label, value, small, corner, tone = "", onClick, active = false, hint }) {
   const icon = CORNER_ICON[corner];
   value = useCountUp(value);
+  const click = onClick ? {
+    role: "button", tabIndex: 0, onClick, title: hint || `Show these regulations`, "aria-pressed": active,
+    onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } },
+  } : {};
   return (
-    <div className={`kpi ${tone}`}><div className="corner">{icon ? <Icon name={icon} size={17} /> : corner}</div><span className="label">{label}</span>
-      <strong>{value ?? "—"}</strong><small>{small}</small></div>
+    <div className={`kpi ${tone}${onClick ? " clickable" : ""}${active ? " active" : ""}`} {...click}>
+      <div className="corner">{icon ? <Icon name={icon} size={17} /> : corner}</div><span className="label">{label}</span>
+      <strong>{value ?? "—"}</strong><small>{small}</small>
+      {onClick && <span className="kpi-go" aria-hidden="true">{active ? "✓ shown" : "View →"}</span>}
+    </div>
   );
 }
 

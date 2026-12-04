@@ -50,10 +50,14 @@ export default function Dashboard() {
         {segment && <p className="note" style={{ marginTop: 8 }}>Includes rules for all vehicles; a use (private / transport) keeps rules that name no use.</p>}
       </Card>
       <div className="kpis">
-        <Kpi label="Regulations Tracked" value={k.tracked} small={`${k.new_this_quarter} published in the last 90 days`} corner="R" />
-        <Kpi label="Changes Detected" value={k.changes_30d} small={`${k.changes_open} not yet reviewed · last 30 days`} corner="Δ" tone="amber" />
-        <Kpi label="High Impact Items" value={k.high} small="Technical, with obligations or new revisions" corner="!" tone="red" />
-        <Kpi label="Action Required" value={k.action_required} small="High impact with a date still to come" corner="✓" tone="green" />
+        <Kpi label="Regulations Tracked" value={k.tracked} small={`${k.new_this_quarter} published in the last 90 days`} corner="R"
+          onClick={() => lib()} hint="Open these regulations in the library" />
+        <Kpi label="Changes Detected" value={k.changes_30d} small={`${k.changes_open} not yet reviewed · last 30 days`} corner="Δ" tone="amber"
+          onClick={() => lib("show=changed")} hint="Open the regulations changed in the last 30 days" />
+        <Kpi label="High Impact Items" value={k.high} small="Technical, with obligations or new revisions" corner="!" tone="red"
+          onClick={() => lib("impact=High")} hint="Open the high-impact regulations" />
+        <Kpi label="Action Required" value={k.action_required} small="High impact with a date still to come" corner="✓" tone="green"
+          onClick={() => lib("status=Action%20Required")} hint="Open the regulations that need action" />
       </div>
       <div className="grid2 wide">
         <Card title="Regulatory Change Trend" sub={s.trend_sub || "New regulations published per month · last 12 months"} right={meta?.last_sync && <Badge v={`synced ${ago(meta.last_sync)}`} tone={meta.scheduler?.alive ? "green" : "amber"} />}>

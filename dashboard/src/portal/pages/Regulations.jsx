@@ -8,6 +8,8 @@ import Select from "../Select";
 
 const PAGE = 50;
 const DRAFT_CLASSES = ["NOTIFICATION_DRAFT", "AIS_DRAFT"];
+const isDraft = (r) => DRAFT_CLASSES.includes(r.doc_class) || r.doc_status === "draft";
+const isoDaysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const IMPACT_RANK = { High: 0, Medium: 1, Low: 2 };
 const STATUS_RANK = { "Action Required": 0, "Under Review": 1, "Impact Analysis": 2, Tracked: 3 };
@@ -38,6 +40,7 @@ export default function Regulations() {
   const [sp, setSp] = useSearchParams();
   const f = {
     q: sp.get("q") || "", category: sp.get("category") || "", impact: sp.get("impact") || "", status: sp.get("status") || "",
+    show: sp.get("show") || "",  // a tile's set: new (last 90 days), drafts, changed (change detected in 30 days)
     month: sp.get("month") || "", segment: sp.get("segment") || "", domain: sp.get("domain") || "", history: sp.get("history") === "1", reference: sp.get("reference") === "1",
   };
   const set = (k, v) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
@@ -57,19 +60,27 @@ export default function Regulations() {
   const fYear = f.month.slice(0, 4), fFrom = fFromYm.slice(5, 7), fTo = fToYm.slice(5, 7);
   const monthOf = (i) => String(i + 1).padStart(2, "0");
   const setMonths = (from, to) => set("month", !from ? fYear : !to || to === from ? `${fYear}-${from}` : `${fYear}-${from}:${fYear}-${to}`);
+  // every filter but a tile's set: what the tiles count
+  const base = useMemo(() => (data?.rows || []).filter((x) => {
+    const d = x.doc_date || "";
+    if (!f.month) return true;
+    if (fToYm) return d.slice(0, 7) >= fFromYm && d.slice(0, 7) <= fToYm;  // a month range
+    return d.startsWith(f.month);
+  }), [data, f.month]);
+  // the table: a clicked tile's set within them, sorted
   const rows = useMemo(() => {
-    const r = (data?.rows || []).filter((x) => {
-      const d = x.doc_date || "";
-      if (!f.month) return true;
-      if (fToYm) return d.slice(0, 7) >= fFromYm && d.slice(0, 7) <= fToYm;  // a month range
-      return d.startsWith(f.month);
-    });
+    const since90 = isoDaysAgo(90), since30 = isoDaysAgo(30);
+    const r = base.filter((x) => (
+      f.show === "new" ? x.doc_date && x.doc_date >= since90
+        : f.show === "drafts" ? isDraft(x)
+          : f.show === "changed" ? x.last_event_at && x.last_event_at.slice(0, 10) >= since30
+            : true));
     return [...r].sort((a, b) => {
       const va = sortValue(a, sort.key), vb = sortValue(b, sort.key);
       return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir;
     });
-  }, [data, f.month, sort]);
-  useEffect(() => setPage(0), [data, f.month, sort]);
+  }, [base, f.show, sort]);
+  useEffect(() => setPage(0), [data, f.month, f.show, sort]);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
   const pending = (data?.rows || []).filter((r) => r.ai_pending).length;
@@ -78,15 +89,26 @@ export default function Regulations() {
   // segment, year / month); the superseded / reference counts beside the checkboxes stay the server's
   const k = useMemo(() => {
     if (!data) return null;
-    const since = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+    const since = isoDaysAgo(90);
     return {
       ...data.kpis,
-      records: rows.length,
-      new_quarter: rows.filter((r) => r.doc_date && r.doc_date >= since).length,
-      drafts: rows.filter((r) => DRAFT_CLASSES.includes(r.doc_class) || r.doc_status === "draft").length,
-      high: rows.filter((r) => r.impact === "High").length,
+      records: base.length,
+      new_quarter: base.filter((r) => r.doc_date && r.doc_date >= since).length,
+      drafts: base.filter(isDraft).length,
+      high: base.filter((r) => r.impact === "High").length,
     };
-  }, [data, rows]);
+  }, [data, base]);
+  // a tile click switches the table to that tile's set (clicking it again, or Library Records: all); one tile at a time
+  const tile = (show, impact) => {
+    const n = new URLSearchParams(sp);
+    n.delete("show"); n.delete("impact");
+    if (show) n.set("show", show);
+    if (impact) n.set("impact", impact);
+    setSp(n, { replace: true });
+  };
+  const showSet = (v) => tile(f.show === v ? "" : v, "");
+  const showAll = () => tile("", "");
+  const SHOW_LABEL = { new: "published in the last 90 days", drafts: "drafts", changed: "with a change detected in the last 30 days" };
   const head = (key, label) => (
     <th key={key} className="sort" onClick={() => setSort((s) => ({ key, dir: s.key === key ? -s.dir : key === "effective" ? -1 : 1 }))}>
       {label}{sort.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
@@ -100,10 +122,14 @@ export default function Regulations() {
         <div className="actions"><button className="btn secondary" disabled={!rows.length} onClick={() => csv(rows, country)}>Export CSV ({rows.length})</button></div>
       </div>
       <div className="kpis">
-        <Kpi label="Library Records" value={k?.records} small={`In force and drafts${f.history ? " + superseded" : ""}${f.reference ? " + reference" : ""}`} corner="L" />
-        <Kpi label="New This Quarter" value={k?.new_quarter} small="Published in the last 90 days" corner="+" tone="green" />
-        <Kpi label="Drafts Open" value={k?.drafts} small="Draft rules and draft AIS" corner="D" tone="amber" />
-        <Kpi label="High Impact" value={k?.high} small="Rule-based until AI review" corner="!" tone="red" />
+        <Kpi label="Library Records" value={k?.records} small={`In force and drafts${f.history ? " + superseded" : ""}${f.reference ? " + reference" : ""}`} corner="L"
+          onClick={showAll} active={!f.show && f.impact !== "High"} hint="Show all regulations" />
+        <Kpi label="New This Quarter" value={k?.new_quarter} small="Published in the last 90 days" corner="+" tone="green"
+          onClick={() => showSet("new")} active={f.show === "new"} />
+        <Kpi label="Drafts Open" value={k?.drafts} small="Draft rules and draft AIS" corner="D" tone="amber"
+          onClick={() => showSet("drafts")} active={f.show === "drafts"} />
+        <Kpi label="High Impact" value={k?.high} small="Rule-based until AI review" corner="!" tone="red"
+          onClick={() => tile("", f.impact === "High" ? "" : "High")} active={f.impact === "High" && !f.show} />
       </div>
       <Card>
         <div className="filterbar">
@@ -152,6 +178,10 @@ export default function Regulations() {
         </div>
       </Card>
       {pending > 0 && <div className="banner">✦ <span>Every regulation has a detailed summary generated from its document text. The AI review adds a written summary and impact review for <b>{pending}</b> of {data.rows.length} regulations once LM Studio is connected; until then impact is rule-based.</span></div>}
+      {f.show && (
+        <div className="shownote">Showing <b>{rows.length}</b> regulations {SHOW_LABEL[f.show] || ""}.
+          <button type="button" className="btn ghost" onClick={() => set("show", "")}>Show all</button></div>
+      )}
       <Card title="Regulation Register" sub={`${rows.length} matching records · click a column to sort · click a row for detail`}>
         <ErrorBox error={error} />
         <div className="tablewrap"><table>

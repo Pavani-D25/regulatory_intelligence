@@ -440,14 +440,6 @@ def summary(
             trend_view, trend_from, trend_to = ("month" if a == b else "year"), a, b
         tr = trend_series(conn, cc, scope, trend_view, trend_from, trend_to, usage + variant_sql("d"))
         months = tr.pop("trend")
-        changes = _rows(
-            conn,
-            f"""SELECT count(*) AS n, count(*) FILTER (WHERE e.review_status<>'confirmed') AS open
-                                 FROM {S.changes(cc)} e JOIN {S.docs(cc, True)} d ON d.id=e.document_id
-                                 WHERE e.detected_at > now() - interval '30 days' AND d.doc_class <> 'OFF_TOPIC'
-                                   AND d.vehicle_categories && %s {usage}""",
-            (scope,),
-        )[0]
         # upcoming obligations: notified (final) and proposed (draft notifications), soonest first
         deadlines = _rows(
             conn,
@@ -491,8 +483,9 @@ def summary(
         "kpis": {
             "tracked": len(regs),
             "new_this_quarter": sum(1 for r in regs if r["doc_date"] and r["doc_date"] >= today - timedelta(days=90)),
-            "changes_30d": changes["n"],
-            "changes_open": changes["open"],
+            # regulations with a change detected in the last 30 days (what the tile opens in the library)
+            "changes_30d": len(changed),
+            "changes_open": sum(1 for r in changed if r["last_event_review"] != "confirmed"),
             "high": sev["High"],
             "action_required": sum(1 for r in regs if r["status"] == "Action Required"),
         },
@@ -533,6 +526,7 @@ def _reg_out(r: dict) -> dict:
         "subtitle",
         "kpi_score",
         "kpi_band",
+        "last_event_at",  # the latest change detected (the dashboard's 'Changes Detected' opens these)
     )
     return {k: r.get(k) for k in keys}
 
