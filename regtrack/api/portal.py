@@ -330,8 +330,19 @@ def detected_change(conn, doc_id: int) -> str:
 YEAR_ONLY = "AND d.doc_date_precision IS DISTINCT FROM 'year'"
 # per month only what is dated to the month: a Thai TIS edition is dated by its year (stored as 1 January,
 # precision 'year') and would otherwise all land in January
-TREND_COUNT = """(SELECT count(*) FROM {docs} d WHERE d.doc_class<>'OFF_TOPIC' AND d.vehicle_categories && %s
+# what the dashboard tiles and the Regulation Library count by default: in force (not superseded / withdrawn), not a
+# reference document - so a bar and the library it opens show the same number
+LISTED = (
+    "d.doc_class<>'OFF_TOPIC' AND d.status NOT IN ('superseded','withdrawn') AND d.doc_class NOT IN ('"
+    + "','".join(REFERENCE_CLASSES)
+    + "')"
+)
+TREND_COUNT = (
+    "(SELECT count(*) FROM {docs} d WHERE "
+    + LISTED
+    + """ AND d.vehicle_categories && %s
                    AND date_trunc('{unit}', d.doc_date) = p {precision} {extra})"""
+)
 
 
 def trend_series(
@@ -388,7 +399,7 @@ def trend_series(
     if used == "month" and rows:
         first_m, last_m = rows[0]["ym"] + "-01", rows[-1]["ym"] + "-01"
         undated = conn.execute(
-            f"""SELECT count(*) AS n FROM {docs} d WHERE d.doc_class<>'OFF_TOPIC'
+            f"""SELECT count(*) AS n FROM {docs} d WHERE {LISTED}
                                    AND d.vehicle_categories && %s AND d.doc_date_precision = 'year' {extra}
                                    AND d.doc_date >= date_trunc('year', %s::date) AND d.doc_date < %s::date + interval '1 month'""",
             (scope, first_m, last_m),
