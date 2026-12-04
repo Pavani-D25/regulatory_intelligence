@@ -288,7 +288,7 @@ function Drawer({ id, onClose, toast, openReg, teams }) {
               </div>
               <div className="actions" style={{ marginTop: 10 }}>
                 <button className="btn secondary" onClick={save}>Save review</button>
-                <button className="btn primary" onClick={() => { onClose(); nav("/compliance"); }}>Open Compliance Mapping</button>
+                {/* <button className="btn primary" onClick={() => { onClose(); nav("/compliance"); }}>Open Compliance Mapping</button>  Compliance Matrix: hidden for now */}
                 <button className="btn secondary" onClick={() => { onClose(); nav(`/ai?q=${encodeURIComponent(`Summarize ${d.canonical_id}`)}`); }}>Ask Regulatory AI</button>
               </div>
               <div className="actions" style={{ marginTop: 10 }}>
