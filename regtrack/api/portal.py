@@ -24,6 +24,7 @@ import io
 import json
 import re
 import threading
+import time
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Body, HTTPException, Query
@@ -1154,6 +1155,16 @@ def impact_cell(category: str, domain: str, segment: str | None = None, cc: Coun
 
 
 # ====================================================================== ask regulatory AI
+@router.get("/ask/status")
+def ask_status(recheck: bool = False) -> dict:
+    """Whether the AI model answers now (recheck: ask it again instead of the 2-minute cached answer); the chat
+    polls this while the model is offline, so written answers come back without a page reload."""
+    from regtrack import llm
+
+    online = llm.reachable(force=recheck)[0]
+    return {"ai_online": online, "model": get_settings().llm_model if online else None, "checked_at": datetime.now()}
+
+
 @router.get("/ask/context")
 def ask_context(cc: CountryParam = None) -> dict:
     """Suggested questions built from the current data, and the sources the assistant searches."""
@@ -1201,6 +1212,11 @@ def ask_context(cc: CountryParam = None) -> dict:
         "chunks": chunks,
         "ai_online": online,
         "model": get_settings().llm_model if online else None,
+        # the message box's focus choices: a vehicle category, a topic
+        "categories": [{"code": c, "label": vocab["cat_label"].get(c, c)} for c in vocab["categories"]],
+        "domains": sorted(
+            ({"code": k, "label": v} for k, v in vocab["domain_label"].items()), key=lambda d: d["label"]
+        ),
     }
 
 
@@ -1213,11 +1229,82 @@ def ask(body: dict = Body(...)) -> dict:
     if not q:
         raise HTTPException(400, "empty question")
     cc = resolve_country(body.get("country"))
+    cid = body.get("conversation_id")
+    started = time.monotonic()
     with connect() as conn:
-        out, hits = _answer(conn, q, cc)
-        out["conversation_id"] = record_exchange(conn, q, out["answer"], hits, body.get("conversation_id"))
+        if cid and body.get("replace_last"):  # regenerate / edit: the last exchange is replaced, not repeated
+            _drop_last_exchange(conn, cid)
+        earlier = _last_exchange(conn, cid) if cid else None
+        focus = {k: body.get(k) or None for k in ("category", "domain", "regulation")}
+        out, hits = _answer(conn, q, cc, focus=focus, earlier=earlier)
+        out["conversation_id"] = record_exchange(conn, q, out["answer"], hits, cid)
+        out["message_id"] = conn.execute(
+            "SELECT max(id) AS id FROM assistant_messages WHERE conversation_id=%s AND role='assistant'",
+            (out["conversation_id"],),
+        ).fetchone()["id"]
         conn.commit()
+    out["seconds"] = round(time.monotonic() - started, 1)
     return out
+
+
+def _last_exchange(conn, cid: int) -> dict | None:
+    """The conversation's previous question and answer: a follow-up ('and from when?') is read with them."""
+    rows = conn.execute(
+        "SELECT role, content FROM assistant_messages WHERE conversation_id=%s AND role IN ('user','assistant') "
+        "ORDER BY id DESC LIMIT 2",
+        (cid,),
+    ).fetchall()
+    by = {r["role"]: r["content"] for r in rows}
+    return {"question": by["user"], "answer": by.get("assistant", "")} if "user" in by else None
+
+
+def _drop_last_exchange(conn, cid: int) -> None:
+    last = conn.execute(
+        "SELECT id FROM assistant_messages WHERE conversation_id=%s AND role='user' ORDER BY id DESC LIMIT 1", (cid,)
+    ).fetchone()
+    if last:  # the question and the answer after it (citations cascade)
+        conn.execute("DELETE FROM assistant_messages WHERE conversation_id=%s AND id >= %s", (cid, last["id"]))
+
+
+@router.post("/ask/messages/{message_id}/feedback")
+def ask_feedback(message_id: int, body: dict = Body(...)) -> dict:
+    """Thumbs up (1) / down (-1) on an answer; 0 takes it back."""
+    v = body.get("value")
+    if v not in (-1, 0, 1):
+        raise HTTPException(400, "value: -1, 0 or 1")
+    with connect() as conn:
+        n = conn.execute(
+            "UPDATE assistant_messages SET feedback=%s WHERE id=%s AND role='assistant'", (v or None, message_id)
+        ).rowcount
+        conn.commit()
+    if not n:
+        raise HTTPException(404, "unknown answer")
+    return {"ok": True, "value": v}
+
+
+@router.get("/ask/clause/{chunk_id}")
+def ask_clause(chunk_id: int) -> dict:
+    """A cited clause in full, with the end of the passage before and the start of the one after (a table or a
+    sentence is often cut between passages): the chat's source panel."""
+    with connect() as conn:
+        row = conn.execute(
+            """SELECT c.id, c.content, c.clause_no, c.heading, c.page_from, c.page_to,
+                      g.external_code AS canonical_id, g.title, g.published_date, g.effective_date,
+                      p.content AS prev, n.content AS next
+               FROM document_chunks c JOIN regulations g ON g.id = c.regulation_id
+               LEFT JOIN document_chunks p ON p.regulation_id = c.regulation_id AND p.chunk_index = c.chunk_index - 1
+                    AND p.document_id IS NOT DISTINCT FROM c.document_id AND NOT p.is_boilerplate
+               LEFT JOIN document_chunks n ON n.regulation_id = c.regulation_id AND n.chunk_index = c.chunk_index + 1
+                    AND n.document_id IS NOT DISTINCT FROM c.document_id AND NOT n.is_boilerplate
+               WHERE c.id=%s""",
+            (chunk_id,),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, "unknown clause")
+    r = dict(row)
+    r["prev"] = " ".join((r["prev"] or "").split())[-400:]
+    r["next"] = " ".join((r["next"] or "").split())[:400]
+    return r
 
 
 @router.get("/ask/conversations/{conversation_id}")
@@ -1265,17 +1352,65 @@ def _with_neighbours(conn, hits: list[dict]) -> dict[int, str]:
     return out
 
 
-def _answer(conn, q: str, cc: str) -> tuple[dict, list[dict]]:
+# a question that only makes sense after the previous one ("and from when?", "what about M1?")
+FOLLOW_UP = re.compile(
+    r"^(and|also|but|so|what about|how about|then|when|from when|since when|does it|do they|is it|are they|"
+    r"which of|those|these|it|they|same)\b",
+    re.I,
+)
+
+
+def _search_text(q: str, earlier: dict | None) -> str:
+    """What is searched: a follow-up together with the question it follows."""
+    if earlier and (len(q.split()) <= 5 or FOLLOW_UP.match(q)):
+        return f"{earlier['question']} {q}"
+    return q
+
+
+def _follow_ups(q: str, sources: list[dict], cat: str | None, vocab: dict) -> list[str]:
+    """Next questions worth asking about what was found (shown under the answer)."""
+    ids = list(dict.fromkeys(s["canonical_id"] for s in sources))
+    out = []
+    if ids:
+        out.append(f"What are the key requirements of {ids[0]}?")
+        out.append(f"From when is {ids[0]} mandatory, and for which vehicle categories?")
+    if len(ids) > 1:
+        out.append(f"How does {ids[1]} relate to {ids[0]}?")
+    other = next((c for c in vocab["categories"] if c != cat), None)
+    if cat and other:
+        out.append(f"Does the same apply to {other}?")
+    return [x for x in out if x.lower() != q.lower()][:3]
+
+
+def _answer(conn, q: str, cc: str, focus: dict | None = None, earlier: dict | None = None) -> tuple[dict, list[dict]]:
     from pydantic import BaseModel
 
     from regtrack import llm
     from regtrack.pipeline.search import search as chunk_search
 
     vocab = load_vocab(conn, cc)
-    cat = next((c for c in vocab["categories"] if c.lower() in q.lower().split() or c in q), None)
-    hits = chunk_search(conn, q, cat, None, None, None, 8, cc=cc, hybrid=True, extra=view_sql("g"))["results"]
+    focus = focus or {}
+    text_q = _search_text(q, earlier)
+    cat = focus.get("category") if focus.get("category") in vocab["scope"] else None
+    cat = cat or next((c for c in vocab["categories"] if c.lower() in text_q.lower().split() or c in text_q), None)
+    extra, in_scope = view_sql("g"), None
+    dom = (focus.get("domain") or "").lower()
+    if dom in vocab["domain_label"] and re.fullmatch(r"[a-z0-9_]+", dom):  # a known code, safe in the SQL text
+        extra += (
+            " AND EXISTS (SELECT 1 FROM regulation_domains rd JOIN domains dm ON dm.id = rd.domain_id "
+            f"WHERE rd.regulation_id = g.id AND lower(dm.code) = '{dom}')"
+        )
+    if focus.get("regulation"):
+        reg = conn.execute(
+            f"SELECT id FROM regulations g WHERE external_code=%s AND {country.region_sql('g', cc)}",
+            (focus["regulation"],),
+        ).fetchone()
+        if reg:  # only that regulation
+            extra += f" AND g.id = {int(reg['id'])}"
+    hits = chunk_search(conn, text_q, cat, in_scope, None, None, 8, cc=cc, hybrid=True, extra=extra)["results"]
     sources = [
         {
+            "chunk_id": h["id"],
             "canonical_id": h["canonical_id"],
             "clause": h["clause_no"],
             "pages": f"{h['page_from']}-{h['page_to']}",
@@ -1305,25 +1440,50 @@ def _answer(conn, q: str, cc: str) -> tuple[dict, list[dict]]:
             f"[{i + 1}] {h['canonical_id']} ({facts(h)}) clause {h['clause_no']}: {text[h['id']]}"
             for i, h in enumerate(hits)
         )
+        before = (
+            f"Earlier in this conversation: Q: {earlier['question']}\nA (shortened): {earlier['answer'][:600]}\n\n"
+            if earlier
+            else ""
+        )
         try:
             a = llm.structured(
                 Answer,
                 f"Answer questions about {vocab['name']} vehicle regulations using only the numbered sources. "
-                "Cite sources as [n]. Say so if the sources do not answer the question.",
-                f"Question: {q}\n\nSources:\n{ctx}",
+                "Cite sources as [n]. Say so if the sources do not answer the question. Start with a direct answer "
+                "in one or two sentences, then the details as short bullet points; use **bold** for key dates, "
+                "limits and vehicle categories.",
+                f"{before}Question: {q}\n\nSources:\n{ctx}",
                 timeout=180,
             )
-            return {"mode": "qwen", "answer": a.answer, "sources": sources}, hits
+            return {
+                "mode": "qwen",
+                "answer": a.answer,
+                "sources": sources,
+                "follow_ups": _follow_ups(q, sources, cat, vocab),
+            }, hits
         except Exception as e:  # noqa: BLE001
-            note = f"AI answer failed ({type(e).__name__}); showing the matching clauses instead."
+            reason = "failed"
+            note = (
+                f"The AI model did not answer ({type(e).__name__}), so this answer was put together by clause search: "
+                "the clauses that best match your question, quoted from the regulations. Try Regenerate in a moment."
+            )
     else:
-        note = "AI answers start once LM Studio is connected; until then these are the best-matching clauses."
+        reason = "offline" if not ok else "no_match"
+        note = (
+            "The AI model is offline, so this answer was put together by clause search: the clauses that best match "
+            "your question, quoted from the regulations, each with its source. Nothing is lost: when the AI is back, "
+            "Regenerate gives a written answer from the same sources."
+            if not ok
+            else "No indexed clause matches this question, so there is nothing to answer from. Try other words, "
+            "or clear the focus."
+        )
     if not hits:
         return {
             "mode": "search",
             "answer": "No matching clauses found in the indexed regulations.",
             "sources": [],
             "note": note,
+            "reason": reason,
         }, hits
     lines = [f"Found {len(hits)} matching clause(s) in {len({h['canonical_id'] for h in hits})} document(s):", ""]
     for h in hits[:5]:
@@ -1332,7 +1492,14 @@ def _answer(conn, q: str, cc: str) -> tuple[dict, list[dict]]:
             + (f" clause {h['clause_no']}" if h["clause_no"] else "")
             + f": {' '.join((h['content'] or '').split())[:200]}…"
         )
-    return {"mode": "search", "answer": "\n".join(lines), "sources": sources, "note": note}, hits
+    return {
+        "mode": "search",
+        "answer": "\n".join(lines),
+        "sources": sources,
+        "note": note,
+        "reason": reason,
+        "follow_ups": _follow_ups(q, sources, cat, vocab),
+    }, hits
 
 
 # ====================================================================== reports

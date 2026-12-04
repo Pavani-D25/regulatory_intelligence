@@ -82,10 +82,11 @@ export const docPath = (id) => `/doc/${enc(id)}`;
 export const familyPath = (key) => `/versions/${enc(key)}`;
 
 // ---- portal (approved design v2) -------------------------------------------------------------
-async function send(method, path, body) {
+// signal: an AbortController's, to stop waiting for a slow answer (Ask AI's Stop button)
+async function send(method, path, body, signal) {
   const payload = { country: currentCountry, ...(body || {}) };
   const r = await fetch(`${API}${path}${qs()}`, {
-    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), credentials: "include",
+    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), credentials: "include", signal,
   });
   if (r.status === 401) toLogin();
   if (!r.ok) {
@@ -113,9 +114,16 @@ export const portal = {
   saveCompliance: (key, body) => send("PUT", `/portal/compliance/${enc(key)}`, body),
   impact: (segment) => get("/portal/impact", { segment }),
   impactCell: (category, domain, segment) => get("/portal/impact/cell", { category, domain, segment }),
-  ask: (question, conversation_id) => send("POST", "/portal/ask", { question, conversation_id }),
-  conversations: () => get("/portal/ask/conversations"),
+  // body: question, conversation_id, and optionally category / domain / regulation (focus), replace_last (regenerate)
+  ask: (body, signal) => send("POST", "/portal/ask", body, signal),
+  // p: { limit, q, details } (the Chat History page searches every question and answer)
+  conversations: (p) => get("/portal/ask/conversations", p),
   conversation: (id) => get(`/portal/ask/conversations/${id}`),
+  updateConversation: (id, body) => send("PATCH", `/portal/ask/conversations/${id}`, body),
+  deleteConversation: (id) => send("DELETE", `/portal/ask/conversations/${id}`),
+  feedback: (messageId, value) => send("POST", `/portal/ask/messages/${messageId}/feedback`, { value }),
+  clause: (chunkId) => get(`/portal/ask/clause/${chunkId}`),
+  aiStatus: (recheck = false) => get("/portal/ask/status", { recheck: recheck || undefined }),
   team: () => get("/portal/team"),
   addTeam: (name) => send("POST", "/portal/teams", { name }),
   addUser: (body) => send("POST", "/portal/users", body),

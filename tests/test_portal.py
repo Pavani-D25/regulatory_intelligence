@@ -644,3 +644,48 @@ def test_schedule_endpoint_round_trip(client):
         assert client.put("/portal/admin/schedule", json={"source": "NOPE", "mode": "manual"}).status_code == 400
     finally:
         client.put("/portal/admin/schedule", json={"source": code, **before[code]})
+
+
+def test_ask_chat_features(client):
+    """Focus filters, follow-ups read with the previous question, regenerate, feedback, rename / pin / delete,
+    and the cited clause in full."""
+    ctx = client.get("/portal/ask/context").json()
+    assert ctx["categories"] and ctx["domains"] and "ai_online" in ctx
+    r = client.post("/portal/ask", json={"question": "anti-lock braking system", "category": "L2"}).json()
+    cid = r["conversation_id"]
+    try:
+        assert r["message_id"] and r["seconds"] >= 0 and r["follow_ups"] and r["sources"][0]["chunk_id"]
+        reg = r["sources"][0]["canonical_id"]
+        one = client.post("/portal/ask", json={"question": "braking", "regulation": reg, "conversation_id": cid}).json()
+        assert {s["canonical_id"] for s in one["sources"]} == {reg}  # focus on one regulation
+        # regenerate replaces the last exchange instead of adding one
+        client.post(
+            "/portal/ask", json={"question": "braking", "regulation": reg, "conversation_id": cid, "replace_last": True}
+        )
+        h = client.get(f"/portal/ask/conversations/{cid}").json()["messages"]
+        assert [m["role"] for m in h] == ["user", "assistant", "user", "assistant"]
+        assert client.post(f"/portal/ask/messages/{h[1]['id']}/feedback", json={"value": 1}).json()["ok"]
+        h = client.get(f"/portal/ask/conversations/{cid}").json()["messages"]
+        assert h[1]["feedback"] == 1 and h[1]["citations"][0]["chunk_id"]
+        assert client.patch(f"/portal/ask/conversations/{cid}", json={"title": "ABS", "pinned": True}).json()["pinned"]
+        top = client.get("/portal/ask/conversations").json()["conversations"][0]
+        assert top["id"] == cid and top["title"] == "ABS"
+        clause = client.get(f"/portal/ask/clause/{r['sources'][0]['chunk_id']}").json()
+        assert clause["content"] and clause["canonical_id"] == r["sources"][0]["canonical_id"]
+        assert client.delete(f"/portal/ask/conversations/{cid}").json()["ok"]
+        assert client.get(f"/portal/ask/conversations/{cid}").status_code == 404
+    finally:
+        from regtrack.db import connect
+
+        with connect() as conn:
+            conn.execute("DELETE FROM assistant_conversations WHERE id=%s", (cid,))
+            conn.commit()
+
+
+def test_follow_up_is_searched_with_the_question_before():
+    from regtrack.api.portal import _search_text
+
+    earlier = {"question": "Is ABS mandatory for L2 motorcycles?", "answer": "Yes [1]."}
+    assert _search_text("and from when?", earlier) == "Is ABS mandatory for L2 motorcycles? and from when?"
+    assert _search_text("Which rules on lighting apply to N1 goods vehicles today?", earlier).startswith("Which")
+    assert _search_text("from when?", None) == "from when?"

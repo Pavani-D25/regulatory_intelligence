@@ -44,13 +44,14 @@ def record_exchange(
 def conversation(conn: psycopg.Connection, conversation_id: int) -> list[dict]:
     """The messages of one conversation in order, each answer with the regulations and clauses it cited."""
     msgs = conn.execute(
-        "SELECT id, role, content, created_at FROM assistant_messages WHERE conversation_id=%s ORDER BY id",
+        "SELECT id, role, content, created_at, feedback FROM assistant_messages WHERE conversation_id=%s ORDER BY id",
         (conversation_id,),
     ).fetchall()
     out = []
     for m in msgs:
         cites = conn.execute(
-            """SELECT g.external_code AS canonical_id, c.clause_no, c.page_from, c.page_to, x.score
+            """SELECT g.external_code AS canonical_id, c.clause_no, c.page_from, c.page_to, x.score,
+                      x.document_chunk_id AS chunk_id, g.title
                FROM assistant_message_citations x LEFT JOIN regulations g ON g.id = x.regulation_id
                LEFT JOIN document_chunks c ON c.id = x.document_chunk_id WHERE x.message_id=%s ORDER BY x.id""",
             (m["id"],),

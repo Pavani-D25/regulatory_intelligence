@@ -190,19 +190,74 @@ def delete_watch(watch_id: int) -> dict:
 
 # ====================================================================== Ask-AI history
 @router.get("/ask/conversations")
-def conversations(limit: int = 30) -> dict:
+def conversations(limit: int = 30, q: str = "", details: bool = False) -> dict:
+    """The chat history, pinned first, then the most recent. q: words found in the name or in any question or
+    answer (the Chat History page); details: also each chat's last answer, ratings and cited regulations."""
+    where, args = "", []
+    if q.strip():
+        like = f"%{q.strip()}%"
+        where = """WHERE c.title ILIKE %s OR EXISTS (SELECT 1 FROM assistant_messages m
+                                                     WHERE m.conversation_id=c.id AND m.content ILIKE %s)"""
+        args += [like, like]
+    more = (
+        """,
+                   (SELECT content FROM assistant_messages m WHERE m.conversation_id=c.id AND m.role='assistant'
+                    ORDER BY m.id DESC LIMIT 1) AS last_answer,
+                   (SELECT count(*) FROM assistant_messages m WHERE m.conversation_id=c.id AND m.feedback=1) AS good,
+                   (SELECT count(*) FROM assistant_messages m WHERE m.conversation_id=c.id AND m.feedback=-1) AS bad,
+                   ARRAY(SELECT DISTINCT g.external_code FROM assistant_messages m
+                         JOIN assistant_message_citations x ON x.message_id=m.id JOIN regulations g ON g.id=x.regulation_id
+                         WHERE m.conversation_id=c.id ORDER BY 1 LIMIT 12) AS regulations"""
+        if details
+        else ""
+    )
     with connect() as conn:
         rows = _rows(
             conn,
-            """SELECT c.id, c.started_at,
+            f"""SELECT c.id, c.started_at, c.title, c.pinned,
                    (SELECT content FROM assistant_messages m WHERE m.conversation_id=c.id AND m.role='user'
                     ORDER BY m.id LIMIT 1) AS first_question,
                    (SELECT count(*) FROM assistant_messages m WHERE m.conversation_id=c.id AND m.role='user') AS questions,
-                   (SELECT max(created_at) FROM assistant_messages m WHERE m.conversation_id=c.id) AS last_at
-                   FROM assistant_conversations c ORDER BY last_at DESC NULLS LAST, c.id DESC LIMIT %s""",
-            (limit,),
+                   (SELECT max(created_at) FROM assistant_messages m WHERE m.conversation_id=c.id) AS last_at{more}
+                   FROM assistant_conversations c {where}
+                   ORDER BY c.pinned DESC, last_at DESC NULLS LAST, c.id DESC LIMIT %s""",
+            (*args, min(max(limit, 1), 1000)),
         )
     return {"conversations": rows}
+
+
+@router.patch("/ask/conversations/{conversation_id}")
+def update_conversation(conversation_id: int, body: dict = Body(...)) -> dict:
+    """Rename (title; empty: back to the first question) or pin / unpin a conversation."""
+    sets, args = [], []
+    if "title" in body:
+        sets.append("title=%s")
+        args.append((str(body["title"] or "").strip()[:120]) or None)
+    if "pinned" in body:
+        sets.append("pinned=%s")
+        args.append(bool(body["pinned"]))
+    if not sets:
+        raise HTTPException(400, "nothing to change (title, pinned)")
+    with connect() as conn:
+        row = conn.execute(
+            f"UPDATE assistant_conversations SET {', '.join(sets)} WHERE id=%s RETURNING id, title, pinned",
+            (*args, conversation_id),
+        ).fetchone()
+        conn.commit()
+    if not row:
+        raise HTTPException(404, "unknown conversation")
+    return dict(row)
+
+
+@router.delete("/ask/conversations/{conversation_id}")
+def delete_conversation(conversation_id: int) -> dict:
+    """A conversation with its messages and citations (they cascade)."""
+    with connect() as conn:
+        n = conn.execute("DELETE FROM assistant_conversations WHERE id=%s", (conversation_id,)).rowcount
+        conn.commit()
+    if not n:
+        raise HTTPException(404, "unknown conversation")
+    return {"ok": True}
 
 
 # ====================================================================== report schedules

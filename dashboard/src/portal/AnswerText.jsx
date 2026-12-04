@@ -13,13 +13,17 @@ function citeNumbers(spec) {
   return out;
 }
 
-// one line: **bold** and citation badges
-function inline(text, sources, onOpen, key) {
+// one line: **bold**, `code` and citation badges (onCite: a badge shows its source; else it opens the regulation)
+function inline(text, sources, onOpen, key, onCite) {
   const out = [];
   let i = 0;
-  text.split(/(\*\*[^*]+\*\*)/g).forEach((seg, si) => {
+  text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).forEach((seg, si) => {
     if (/^\*\*[^*]+\*\*$/.test(seg)) {
       out.push(<b key={`${key}b${si}`}>{seg.slice(2, -2)}</b>);
+      return;
+    }
+    if (/^`[^`]+`$/.test(seg)) {
+      out.push(<code key={`${key}k${si}`}>{seg.slice(1, -1)}</code>);
       return;
     }
     let last = 0;
@@ -30,7 +34,7 @@ function inline(text, sources, onOpen, key) {
         out.push(
           <button key={`${key}c${si}-${i++}`} type="button" className="cite" disabled={!s}
             title={s ? `${s.canonical_id}${s.clause ? ` · clause ${s.clause}` : ""}${s.title ? ` — ${s.title}` : ""}` : `source ${n}`}
-            onClick={() => s && onOpen(s.canonical_id)}>{n}</button>,
+            onClick={() => s && (onCite ? onCite(n - 1) : onOpen(s.canonical_id))}>{n}</button>,
         );
       }
       last = m.index + m[0].length;
@@ -40,12 +44,14 @@ function inline(text, sources, onOpen, key) {
   return out;
 }
 
-export default function AnswerText({ text, sources, onOpen }) {
+export default function AnswerText({ text, sources, onOpen, onCite }) {
   const blocks = [];
   let list = null;
   const flush = () => { if (list) { blocks.push(list); list = null; } };
   String(text || "").split("\n").forEach((raw, li) => {
     const line = raw.trimEnd();
+    const head = line.match(/^\s*#{1,4}\s+(.*)$/);
+    if (head) { flush(); blocks.push({ head: head[1] }); return; }
     const bullet = line.match(/^\s*(?:[*•-]|\d{1,2}[.)])\s+(.*)$/);
     if (bullet) {
       const ordered = /^\s*\d/.test(line);
@@ -62,26 +68,29 @@ export default function AnswerText({ text, sources, onOpen }) {
     <div className="answer">
       {blocks.map((b, bi) => {
         if (b === null) return null;
-        if (typeof b === "string") return <p key={bi}>{inline(b, sources, onOpen, bi)}</p>;
+        if (typeof b === "string") return <p key={bi}>{inline(b, sources, onOpen, bi, onCite)}</p>;
+        if (b.head) return <h4 key={bi}>{inline(b.head, sources, onOpen, bi, onCite)}</h4>;
         const Tag = b.ordered ? "ol" : "ul";
-        return <Tag key={bi}>{b.items.map((it, ii) => <li key={ii}>{inline(it, sources, onOpen, `${bi}-${ii}`)}</li>)}</Tag>;
+        return <Tag key={bi}>{b.items.map((it, ii) => <li key={ii}>{inline(it, sources, onOpen, `${bi}-${ii}`, onCite)}</li>)}</Tag>;
       })}
     </div>
   );
 }
 
 // the sources of an answer, one card per regulation, with the citation numbers that point at it
-export function SourceCards({ sources, onOpen }) {
+// onPick(index): show that source (the chat's source panel); without it a card opens the regulation
+export function SourceCards({ sources, onOpen, onPick }) {
   const byReg = new Map();
   (sources || []).forEach((s, i) => {
-    const e = byReg.get(s.canonical_id) || { ...s, nums: [] };
+    const e = byReg.get(s.canonical_id) || { ...s, first: i, nums: [] };
     e.nums.push(i + 1);
     byReg.set(s.canonical_id, e);
   });
   return (
     <div className="srccards">
       {[...byReg.values()].slice(0, 8).map((s) => (
-        <button key={s.canonical_id} type="button" className="srccard" onClick={() => onOpen(s.canonical_id)} title="Open this regulation">
+        <button key={s.canonical_id} type="button" className="srccard" title={onPick ? "Show the cited clause" : "Open this regulation"}
+          onClick={() => (onPick ? onPick(s.first) : onOpen(s.canonical_id))}>
           <span className="srcnums">{s.nums.slice(0, 4).join(" · ")}</span>
           <span className="srcmain">
             <span className="srcid mono">{s.canonical_id}{s.clause ? <em> · cl. {s.clause}</em> : null}</span>

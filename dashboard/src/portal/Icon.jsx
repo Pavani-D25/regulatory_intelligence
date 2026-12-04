@@ -31,7 +31,7 @@ const PATHS = {
 
 // the menu: page -> icon
 export const NAV_ICON = {
-  "/": "dashboard", "/regulations": "regulations", "/ai": "ai", "/reports": "reports", "/admin": "admin",
+  "/": "dashboard", "/regulations": "regulations", "/ai": "ai", "/chat-history": "clock", "/reports": "reports", "/admin": "admin",
   "/versions": "versions", "/changes": "changes", "/compliance": "compliance", "/requirements": "requirements",
   "/impact": "impact", "/alerts": "alerts", "/team": "team", "/vehicle": "vehicle",
 };

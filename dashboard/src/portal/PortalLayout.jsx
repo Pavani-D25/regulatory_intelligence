@@ -17,6 +17,7 @@ const NAV = [
   // ["/changes", "↻", "Change Monitor"],
   // ["/compliance", "✓", "Compliance Matrix"], ["/requirements", "▥", "Requirements Register"], ["/impact", "⌁", "Impact View"],
   ["/ai", "✦", "Ask Regulatory AI"],
+  ["/chat-history", "◷", "Chat History"],
   ["/reports", "▤", "Reports"],
   // ["/alerts", "◉", "Alerts"], ["/team", "◍", "Teams"],
   ["/admin", "⚙", "Admin"],
