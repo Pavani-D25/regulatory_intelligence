@@ -591,11 +591,11 @@ def regulation_list(
         rows = [r for r in rows if r["status"] == status]
     rows.sort(key=lambda r: (r["effective"] or date(1900, 1, 1), r["canonical_id"]), reverse=True)
     return {
-        "kpis": {
-            "records": len(regs),
-            "new_quarter": sum(1 for r in regs if r["doc_date"] and r["doc_date"] >= today - timedelta(days=90)),
-            "drafts": sum(1 for r in regs if r["doc_class"] in DRAFTS or r["doc_status"] == "draft"),
-            "high": sum(1 for r in regs if r["impact"] == "High"),
+        "kpis": {  # the regulations listed after every filter (search, domain, impact, status too)
+            "records": len(rows),
+            "new_quarter": sum(1 for r in rows if r["doc_date"] and r["doc_date"] >= today - timedelta(days=90)),
+            "drafts": sum(1 for r in rows if r["doc_class"] in DRAFTS or r["doc_status"] == "draft"),
+            "high": sum(1 for r in rows if r["impact"] == "High"),
             "superseded": superseded,
             "reference": n_reference,
         },

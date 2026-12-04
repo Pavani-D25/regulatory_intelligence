@@ -7,6 +7,7 @@ import { Badge, Card, ErrorBox, fmt, Kpi, Loading, MetricRows, MultiSelect, Offi
 import Select from "../Select";
 
 const PAGE = 50;
+const DRAFT_CLASSES = ["NOTIFICATION_DRAFT", "AIS_DRAFT"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const IMPACT_RANK = { High: 0, Medium: 1, Low: 2 };
 const STATUS_RANK = { "Action Required": 0, "Under Review": 1, "Impact Analysis": 2, Tracked: 3 };
@@ -73,7 +74,19 @@ export default function Regulations() {
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
   const pending = (data?.rows || []).filter((r) => r.ai_pending).length;
   const byStatus = ["Action Required", "Under Review", "Impact Analysis", "Tracked"].map((s) => ({ name: s, n: rows.filter((r) => r.status === s).length }));
-  const k = data?.kpis;
+  // the tiles count the regulations listed below, after every filter (search, category, domain, impact, status,
+  // segment, year / month); the superseded / reference counts beside the checkboxes stay the server's
+  const k = useMemo(() => {
+    if (!data) return null;
+    const since = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+    return {
+      ...data.kpis,
+      records: rows.length,
+      new_quarter: rows.filter((r) => r.doc_date && r.doc_date >= since).length,
+      drafts: rows.filter((r) => DRAFT_CLASSES.includes(r.doc_class) || r.doc_status === "draft").length,
+      high: rows.filter((r) => r.impact === "High").length,
+    };
+  }, [data, rows]);
   const head = (key, label) => (
     <th key={key} className="sort" onClick={() => setSort((s) => ({ key, dir: s.key === key ? -s.dir : key === "effective" ? -1 : 1 }))}>
       {label}{sort.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
