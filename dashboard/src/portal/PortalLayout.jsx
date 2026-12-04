@@ -578,7 +578,15 @@ export default function PortalLayout() {
             <div className="crumb">Regulatory Intelligence / <strong>{title}</strong></div>
             <div className="topactions">
               <div className="search">⌕ <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search regulation, category, topic…  ( / )"
-                onKeyDown={(e) => { if (e.key === "Enter" && q.trim()) { nav(`/regulations?q=${encodeURIComponent(q.trim())}`); e.target.blur(); } }} /></div>
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && q.trim()) { nav(`/regulations?q=${encodeURIComponent(q.trim())}`); e.target.blur(); }
+                  if (e.key === "Escape" && q) { e.preventDefault(); setQ(""); }
+                }} />
+                {q && (
+                  <button type="button" className="search-clear" aria-label="Clear search" title="Clear (Esc)"
+                    onClick={() => { setQ(""); searchRef.current?.focus(); }}>×</button>
+                )}
+              </div>
               <Bell version={version} openReg={setDrawer} />
               <div className={`fgroup${year || variant ? " active" : ""}`} role="group" aria-label="Filters for every page">
                 <span className="fg-item" title="Country"><span className="fg-ico">🌐</span>

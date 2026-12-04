@@ -11,11 +11,11 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good 
 
 export default function Dashboard() {
   const { version, countryName, country } = usePortal();
-  // trend chart range: view (auto / month / year) and years; the year choices come from the data (trend_years)
-  const [range, setRange] = useState({ view: "auto", from: "", to: "" });
+  // trend chart range: view (month / year) and years; the year choices come from the data (trend_years)
+  const [range, setRange] = useState({ view: "month", from: "", to: "" });
   // vehicle segment (2W/4W → PV/CV → type → use), a path like "4W/PV/M1/transport"; "" = every in-scope category
   const [segment, setSegment] = useState("");
-  useEffect(() => { setRange({ view: "auto", from: "", to: "" }); setSegment(""); }, [country]);
+  useEffect(() => { setRange({ view: "month", from: "", to: "" }); setSegment(""); }, [country]);
   const { data: s, error, loading } = useLoad(
     () => portal.summary({ trend_view: range.view, trend_from: range.from || undefined, trend_to: range.to || undefined, segment }),
     [version, range.view, range.from, range.to, segment]);
@@ -60,9 +60,9 @@ export default function Dashboard() {
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
             <Select className="select" aria-label="Trend view" value={range.view}
               onChange={(e) => setRange({ view: e.target.value, from: "", to: "" })}>
-              <option value="auto">Auto</option><option value="month">Monthly</option><option value="year">Yearly</option>
+              <option value="month">Monthly</option><option value="year">Yearly</option>
             </Select>
-            {range.view !== "auto" && s.trend_years && (() => {
+            {s.trend_years && (() => {
               const years = [];
               for (let y = s.trend_years.max; y >= s.trend_years.min; y--) years.push(y);
               return (<>
