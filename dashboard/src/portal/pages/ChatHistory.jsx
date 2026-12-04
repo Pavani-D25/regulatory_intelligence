@@ -87,12 +87,32 @@ export default function ChatHistory() {
   const [picked, setPicked] = useState(new Set());
   const [confirm, setConfirm] = useState(null);  // ids waiting for a delete confirmation
   const [renaming, setRenaming] = useState(null);
+  const [view, setView] = useState("chats");  // chats | questions (the Questions Asked tile)
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
   const { data, error, loading } = useLoad(() => portal.conversations({ limit: 1000, q: term, details: true }), [term, tick, version]);
   const all = useMemo(() => data?.conversations || [], [data]);
   // the tiles count every chat, whatever is searched
   const { data: full } = useLoad(() => (term ? portal.conversations({ limit: 1000, details: true }) : Promise.resolve(null)), [term, tick, version]);
   const every = useMemo(() => (term ? full?.conversations || all : all), [term, full, all]);
+  // every question on its own (only loaded when that view is open)
+  const { data: qdata } = useLoad(() => (view === "questions" ? portal.questions({ q: term }) : Promise.resolve(null)), [view, term, tick, version]);
+  const qrows = useMemo(() => {
+    const since = period ? Date.now() - Number(period) * 864e5 : 0;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const r = (qdata?.questions || []).filter((x) => {
+      const t = new Date(x.created_at).getTime();
+      if (period === "1" ? t < today.getTime() : since && t < since) return false;
+      if (show === "pinned") return x.pinned;
+      if (show === "rated") return x.feedback != null;
+      if (show === "good") return x.feedback === 1;
+      if (show === "bad") return x.feedback === -1;
+      if (show === "multi") return x.questions > 1;
+      return true;
+    });
+    const key = { recent: (x) => -new Date(x.created_at), oldest: (x) => +new Date(x.created_at),
+      questions: (x) => -x.questions, name: (x) => x.question.toLowerCase() }[sort];
+    return [...r].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+  }, [qdata, period, show, sort]);
 
   const rows = useMemo(() => {
     const since = period ? Date.now() - Number(period) * 864e5 : 0;
@@ -158,9 +178,11 @@ export default function ChatHistory() {
       </div>
 
       <div className="kpis">
-        <Kpi label="Chats" value={stats.chats} small={`${stats.week} active in the last 7 days`} corner="…" onClick={() => { setShow(""); setPeriod(""); }} active={!show && !period} hint="Show all chats" />
-        {/* a count, not a filter: the list shows chats, and one chat holds one or more questions */}
-        <Kpi label="Questions Asked" value={stats.questions} small={`In ${stats.chats} chat${stats.chats === 1 ? "" : "s"} (a chat can hold follow-ups)`} corner="?" tone="green" />
+        <Kpi label="Chats" value={stats.chats} small={`${stats.week} active in the last 7 days`} corner="…"
+          onClick={() => { setView("chats"); setShow(""); setPeriod(""); }} active={view === "chats" && !show && !period} hint="Show all chats" />
+        {/* every question on its own row (a chat holds one or more questions) */}
+        <Kpi label="Questions Asked" value={stats.questions} small={`In ${stats.chats} chat${stats.chats === 1 ? "" : "s"} · click to list each one`} corner="?" tone="green"
+          onClick={() => setView(view === "questions" ? "chats" : "questions")} active={view === "questions"} hint="List every question asked" />
         <Kpi label="Rated Answers" value={stats.good + stats.bad} small={`👍 ${stats.good} good · 👎 ${stats.bad} bad`} corner="✓" tone="amber"
           onClick={() => setShow(show === "rated" ? "" : "rated")} active={show === "rated"} hint="Show the chats with a rated answer" />
         <Kpi label="Regulations Cited" value={stats.regs} small="Distinct regulations in the answers" corner="L" tone="red" />
@@ -168,7 +190,16 @@ export default function ChatHistory() {
 
       <ErrorBox error={error} />
       <div className={`ch-wrap${reading ? " reading" : ""}`}>
-        <Card title="Conversations" sub={`${rows.length} of ${every.length} chat${every.length === 1 ? "" : "s"}${term ? ` containing “${term}”` : ""}`} className="ch-list">
+        <Card title={view === "questions" ? "Questions" : "Conversations"} className="ch-list"
+          sub={view === "questions"
+            ? `${qrows.length} of ${stats.questions} question${stats.questions === 1 ? "" : "s"}${term ? ` containing “${term}”` : ""} · click one to read its chat`
+            : `${rows.length} of ${every.length} chat${every.length === 1 ? "" : "s"}${term ? ` containing “${term}”` : ""}`}
+          right={(
+            <div className="ch-views" role="tablist" aria-label="List">
+              <button type="button" role="tab" aria-selected={view === "chats"} className={view === "chats" ? "on" : ""} onClick={() => setView("chats")}>Chats</button>
+              <button type="button" role="tab" aria-selected={view === "questions"} className={view === "questions" ? "on" : ""} onClick={() => setView("questions")}>Questions</button>
+            </div>
+          )}>
           <div className="ch-tools">
             <div className="ch-search">
               <span aria-hidden="true">⌕</span>
@@ -187,7 +218,44 @@ export default function ChatHistory() {
             {filtered && <button type="button" className="btn ghost" onClick={() => { setQ(""); setPeriod(""); setShow(""); }}>Clear</button>}
           </div>
 
-          {picked.size > 0 && (
+          {view === "questions" && (
+            !qdata ? <Loading /> : !qrows.length ? (
+              <div className="ch-empty"><Icon name="ai" size={26} /><p>No question matches these filters.</p></div>
+            ) : (
+              <div className="ch-rows" role="list">
+                {qrows.map((x) => {
+                  const conv = every.find((c) => c.id === x.conversation_id) || {
+                    id: x.conversation_id, title: x.title, first_question: x.first_question, questions: x.questions, started_at: x.started_at,
+                  };
+                  const chatName = x.title || x.first_question;
+                  return (
+                    <div key={x.id} role="listitem" className={`ch-row ch-qrow${reading?.id === x.conversation_id ? " on" : ""}`}>
+                      <span className="ch-q-l" aria-hidden="true">Q</span>
+                      <div className="ch-main" role="button" tabIndex={0} onClick={() => setReading(conv)}
+                        onKeyDown={(e) => { if (e.key === "Enter") setReading(conv); }}>
+                        <div className="ch-name"><strong title={x.question}>{x.question}</strong></div>
+                        {x.answer && <div className="ch-snip">{clip(x.answer.replace(/\[\d[\d,\s–-]*\]/g, ""), 180)}</div>}
+                        <div className="ch-meta">
+                          <span title={fmtTime(x.created_at)}>{ago(x.created_at)}</span>
+                          {x.questions > 1 && <span title={chatName}>In chat: {clip(chatName, 40)}</span>}
+                          {x.cited > 0 && <span>{x.cited} regulation{x.cited === 1 ? "" : "s"} cited</span>}
+                          {x.feedback === 1 && <span className="good">👍 Rated good</span>}
+                          {x.feedback === -1 && <span className="bad">👎 Rated bad</span>}
+                          {!x.answer && <span>No answer</span>}
+                        </div>
+                      </div>
+                      <div className="ch-acts">
+                        <button type="button" className="ca-ic" title="Continue this chat" aria-label="Continue this chat" onClick={() => nav(`/ai?c=${x.conversation_id}`)}><Icon name="ai" size={15} /></button>
+                        <button type="button" className="ca-ic" title="Ask this again in a new chat" aria-label="Ask again" onClick={() => nav(`/ai?q=${encodeURIComponent(x.question)}`)}>↻</button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          )}
+
+          {view === "chats" && picked.size > 0 && (
             <div className="ch-bulk">
               <b>{picked.size} selected</b>
               {confirm ? (
@@ -205,7 +273,7 @@ export default function ChatHistory() {
             </div>
           )}
 
-          {!rows.length ? (
+          {view === "chats" && (!rows.length ? (
             <div className="ch-empty">
               <Icon name="ai" size={26} />
               <p>{all.length ? "No chat matches these filters." : "No questions asked yet."}</p>
@@ -252,7 +320,7 @@ export default function ChatHistory() {
                 </div>
               ))}
             </div>
-          )}
+          ))}
         </Card>
 
         {reading && (

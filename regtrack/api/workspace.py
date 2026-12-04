@@ -227,6 +227,36 @@ def conversations(limit: int = 30, q: str = "", details: bool = False) -> dict:
     return {"conversations": rows}
 
 
+@router.get("/ask/questions")
+def questions(limit: int = 1000, q: str = "") -> dict:
+    """Every question asked, newest first, each with its chat and the answer it got (the Chat History page's
+    'Questions Asked' view). q: words in the question or its answer."""
+    where, args = "", []
+    if q.strip():
+        like = f"%{q.strip()}%"
+        where = "AND (u.content ILIKE %s OR a.content ILIKE %s)"
+        args += [like, like]
+    with connect() as conn:
+        rows = _rows(
+            conn,
+            f"""SELECT u.id, u.content AS question, u.created_at, c.id AS conversation_id, c.title, c.pinned,
+                       (SELECT count(*) FROM assistant_messages x WHERE x.conversation_id=c.id AND x.role='user') AS questions,
+                       (SELECT content FROM assistant_messages x WHERE x.conversation_id=c.id AND x.role='user'
+                        ORDER BY x.id LIMIT 1) AS first_question,
+                       c.started_at, a.content AS answer, a.feedback,
+                       (SELECT count(DISTINCT x.regulation_id) FROM assistant_message_citations x
+                        WHERE x.message_id=a.id) AS cited
+                FROM assistant_messages u JOIN assistant_conversations c ON c.id=u.conversation_id
+                LEFT JOIN LATERAL (SELECT id, content, feedback FROM assistant_messages x
+                                   WHERE x.conversation_id=u.conversation_id AND x.role='assistant' AND x.id > u.id
+                                   ORDER BY x.id LIMIT 1) a ON true
+                WHERE u.role='user' {where}
+                ORDER BY u.id DESC LIMIT %s""",
+            (*args, min(max(limit, 1), 5000)),
+        )
+    return {"questions": rows}
+
+
 @router.patch("/ask/conversations/{conversation_id}")
 def update_conversation(conversation_id: int, body: dict = Body(...)) -> dict:
     """Rename (title; empty: back to the first question) or pin / unpin a conversation."""

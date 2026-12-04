@@ -1244,3 +1244,11 @@ html[data-theme="dark"] .sm-warn { background: rgba(220, 38, 38, .12); border-co
 html[data-theme="dark"] .sm-warn strong { color: #fca5a5; }
 html[data-theme="dark"] .sm-warn.paused { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .4); color: #fde68a; }
 html[data-theme="dark"] .sm-warn.paused strong { color: #fcd34d; }
+
+/* chat history: Chats / Questions switch, and a question row */
+.ch-views { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; }
+.ch-views button { font: inherit; font-size: 12.5px; font-weight: 700; color: var(--muted); background: transparent; border: 0; border-radius: 7px; padding: 5px 12px; cursor: pointer; }
+.ch-views button.on { background: var(--surface); color: #2563eb; box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+.ch-qrow > .ch-q-l { margin-top: 2px; }
+.ch-qrow .ch-name strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+html[data-theme="dark"] .ch-views button.on { color: #93c5fd; }

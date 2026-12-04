@@ -118,6 +118,7 @@ export const portal = {
   ask: (body, signal) => send("POST", "/portal/ask", body, signal),
   // p: { limit, q, details } (the Chat History page searches every question and answer)
   conversations: (p) => get("/portal/ask/conversations", p),
+  questions: (p) => get("/portal/ask/questions", p),
   conversation: (id) => get(`/portal/ask/conversations/${id}`),
   updateConversation: (id, body) => send("PATCH", `/portal/ask/conversations/${id}`, body),
   deleteConversation: (id) => send("DELETE", `/portal/ask/conversations/${id}`),
