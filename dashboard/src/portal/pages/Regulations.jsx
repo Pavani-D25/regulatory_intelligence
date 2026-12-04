@@ -51,9 +51,18 @@ export default function Regulations() {
   const cats = [["", "All categories"], ...(meta?.categories || []).map((c) => [c.code, c.label])];
   // the years the listed regulations were published in, newest first; the chosen year and month
   const years = [...new Set((data?.rows || []).map((r) => (r.doc_date || "").slice(0, 4)).filter(Boolean))].sort().reverse();
-  const fYear = f.month.slice(0, 4), fMon = f.month.slice(5, 7);
+  // ?month= is a year (2026), a month (2026-03) or a month range in one year (2026-03:2026-08)
+  const [fFromYm, fToYm] = f.month.includes(":") ? f.month.split(":") : [f.month, ""];
+  const fYear = f.month.slice(0, 4), fFrom = fFromYm.slice(5, 7), fTo = fToYm.slice(5, 7);
+  const monthOf = (i) => String(i + 1).padStart(2, "0");
+  const setMonths = (from, to) => set("month", !from ? fYear : !to || to === from ? `${fYear}-${from}` : `${fYear}-${from}:${fYear}-${to}`);
   const rows = useMemo(() => {
-    const r = (data?.rows || []).filter((x) => !f.month || (x.doc_date || "").startsWith(f.month));
+    const r = (data?.rows || []).filter((x) => {
+      const d = x.doc_date || "";
+      if (!f.month) return true;
+      if (fToYm) return d.slice(0, 7) >= fFromYm && d.slice(0, 7) <= fToYm;  // a month range
+      return d.startsWith(f.month);
+    });
     return [...r].sort((a, b) => {
       const va = sortValue(a, sort.key), vb = sortValue(b, sort.key);
       return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir;
@@ -108,11 +117,18 @@ export default function Regulations() {
             <option value="">All years</option>
             {years.map((y) => <option key={y} value={y}>{y}</option>)}
           </Select>
-          <Select className="select" aria-label="Month published" value={fMon} disabled={!fYear}
-            title={fYear ? "Narrow the year to one month" : "Choose a year first"}
-            onChange={(e) => set("month", e.target.value ? `${fYear}-${e.target.value}` : fYear)}>
+          <Select className="select" aria-label="From month" value={fFrom} disabled={!fYear}
+            title={fYear ? "A month, or the first month of a range" : "Choose a year first"}
+            onChange={(e) => setMonths(e.target.value, fTo && e.target.value && fTo > e.target.value ? fTo : "")}>
             <option value="">{fYear ? "All months" : "Month"}</option>
-            {MONTHS.map((m, i) => <option key={m} value={String(i + 1).padStart(2, "0")}>{m}</option>)}
+            {MONTHS.map((m, i) => <option key={m} value={monthOf(i)}>{m}</option>)}
+          </Select>
+          <span className="sub" style={{ margin: 0 }}>to</span>
+          <Select className="select" aria-label="To month" value={fTo} disabled={!fFrom}
+            title={fFrom ? "The last month of the range (optional)" : "Choose a first month"}
+            onChange={(e) => setMonths(fFrom, e.target.value)}>
+            <option value="">{fFrom ? "Same month" : "Month"}</option>
+            {MONTHS.map((m, i) => (monthOf(i) > fFrom ? <option key={m} value={monthOf(i)}>{m}</option> : null))}
           </Select>
         </div>
         <div style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
