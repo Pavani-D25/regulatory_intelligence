@@ -32,6 +32,7 @@ from fastapi.responses import Response
 from regtrack import country, kpi, schedule, segments
 from regtrack.api import sql as S
 from regtrack.api.params import YEAR, CountryParam, resolve_country, variant_sql, view_label, view_sql
+from regtrack.config import get_settings
 from regtrack.db import Jsonb, connect
 from regtrack.models.enums import in_scope_categories
 
@@ -1174,21 +1175,33 @@ def ask_context(cc: CountryParam = None) -> dict:
             f"AND {country.region_sql('c', cc)}"
         ).fetchone()["n"]
     suggest: list[str] = []
-    for c in vocab["categories"]:  # most-regulated topic per category (type approval is everywhere, so skipped)
-        dom: dict[str, int] = {}
+    used: set[str] = set()
+    for c in vocab["categories"]:  # most-regulated topic per category (type approval is everywhere, so skipped);
+        dom: dict[str, int] = {}  # each category gets a different topic, so the suggestions cover more ground
         for r in regs:
             if c in r["categories"]:
                 for d in r["domains"] or []:
                     if d != "type_approval":
                         dom[d] = dom.get(d, 0) + 1
-        if dom:
-            top = max(dom, key=dom.get)
+        fresh = {d: n for d, n in dom.items() if d not in used} or dom
+        if fresh:
+            top = max(fresh, key=fresh.get)
+            used.add(top)
             suggest.append(f"Which rules on {vocab['domain_label'].get(top, top)} apply to {c}?")
     latest = sorted(
         [r for r in regs if r["impact"] == "High" and r["doc_date"]], key=lambda r: r["doc_date"], reverse=True
     )[:2]
     suggest += [f"Summarize {r['canonical_id']}: {r['name'][:60]}" for r in latest]
-    return {"suggestions": suggest[:6], "sources": [x for x in sources if x["documents"]], "chunks": chunks}
+    from regtrack import llm
+
+    online = llm.reachable()[0]  # cached 2 minutes: writes answers (online) or lists the matching clauses (offline)
+    return {
+        "suggestions": suggest[:6],
+        "sources": [x for x in sources if x["documents"]],
+        "chunks": chunks,
+        "ai_online": online,
+        "model": get_settings().llm_model if online else None,
+    }
 
 
 @router.post("/ask")
