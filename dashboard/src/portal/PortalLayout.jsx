@@ -275,7 +275,8 @@ function Drawer({ id, onClose, toast, openReg, teams }) {
                 </DrawerSection>
               )}
 
-              <Watchers id={d.canonical_id} teams={teams} toast={toast} />
+              {/* Watched By: hidden for now (only the admin team uses the portal); the Watchers component stays
+              <Watchers id={d.canonical_id} teams={teams} toast={toast} /> */}
 
               <div className="formrow" style={{ marginTop: 8 }}>
                 <label className="formlabel">Review status
