@@ -1,0 +1,48 @@
+# RegTrack database for a server: PostgreSQL 16 + pgvector (Docker Compose).
+#
+# The laptop runs PostgreSQL directly (README "Database"); a server can use this file instead. The application
+# (API, auto-sync, portal) runs outside it and connects with DATABASE_URL in its .env:
+#     DATABASE_URL=postgresql+psycopg://regtrack:<POSTGRES_PASSWORD>@localhost:5432/regtrack
+#
+# First start:
+#     export POSTGRES_PASSWORD='<a strong password>'          # or put it in deploy/.env (never commit it)
+#     docker compose -f deploy/docker-compose.db.yml up -d
+#     python -m regtrack.cli migrate                          # creates the tables, pgvector and the seed vocabularies
+# Then either collect from the sources (./start.sh, about an hour) or load a snapshot from the laptop:
+#     python -m regtrack.cli snapshot-import regtrack_<date>.dump --yes
+#
+# The data lives in the named volume regtrack_pg: it survives restarts, redeploys and `docker compose down`
+# (only `docker compose down -v` deletes it). Deploying a new version of the application never touches it;
+# `migrate` only adds what is new.
+
+services:
+  db:
+    image: pgvector/pgvector:pg16          # PostgreSQL 16 with the pgvector extension (the laptop: 16.15 + pgvector 0.8.6)
+    container_name: regtrack-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: regtrack
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}   # no default: the start fails without one
+      POSTGRES_DB: regtrack
+      TZ: Asia/Kolkata
+    # the date rules (published in the last 12 months, changes of the last 30 days, scheduled reports) use the
+    # database's clock: India time, as on the laptop
+    command: ["postgres", "-c", "timezone=Asia/Kolkata", "-c", "log_timezone=Asia/Kolkata", "-c", "max_connections=100"]
+    ports:
+      - "127.0.0.1:5432:5432"              # this server only; the database is never reachable from the internet
+    volumes:
+      - regtrack_pg:/var/lib/postgresql/data
+    shm_size: 256mb                        # vector index builds need more shared memory than Docker's 64 MB default
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U regtrack -d regtrack"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  regtrack_pg:
