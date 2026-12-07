@@ -727,9 +727,15 @@ def test_report_schedule_country_first_run_and_once(client):
 def test_ocr_demo(client):
     """Tools > OCR Demo: scanned samples, page image, and one page read live (an engine available here)."""
     eng = client.get("/portal/ocr/engines").json()
-    usable = [e for e in eng["engines"] if e["available"] and "en" in e["languages"]]
+    usable = [e for e in eng["engines"] if e["available"] and "en" in e["languages"] and e["id"] != "pdf_text"]
     s = client.get("/portal/ocr/samples", params={"country": "IN"}).json()["samples"]
-    assert s and all(x["scanned"] > 0 for x in s)
+    assert all(x["scanned"] > 0 for x in s if x["kind"] == "scanned")
+    text = [x for x in s if x["kind"] == "text"]
+    s = [x for x in s if x["kind"] == "scanned"]
+    assert s and text
+    # the other path: a page with text is copied from the file, no OCR
+    t = client.post("/portal/ocr/run", json={"sha": text[0]["sha"], "page": 1, "engine": "pdf_text"}).json()
+    assert t["chars"] >= 100 and t["text_layer_chars"] == t["chars"]
     info = client.get("/portal/ocr/info", params={"sha": s[0]["sha"]}).json()
     assert info["pages"] >= 1 and set(info["scanned"]).isdisjoint(info["blank"])
     img = client.get("/portal/ocr/page.png", params={"sha": s[0]["sha"], "page": 1})

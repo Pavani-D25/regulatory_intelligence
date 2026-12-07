@@ -1336,3 +1336,24 @@ html[data-theme="dark"] .od-conf.low { color: #fca5a5 !important; background: rg
 
 .od-warn { margin: 8px 0; padding: 9px 12px; border-radius: 10px; background: #fffbeb; border: 1px solid #fde68a; color: #78350f; font-size: 13px; }
 html[data-theme="dark"] .od-warn { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .35); color: #fde68a; }
+
+/* OCR Demo: four readers (2 x 2), and the two paths a document takes */
+.od-engines { grid-template-columns: repeat(2, 1fr); }
+.od-paths-card { margin-top: 18px; }
+.od-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.od-path { padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); }
+.od-path.text { background: #f0fdf4; border-color: #bbf7d0; }
+.od-path.scan { background: #fffbeb; border-color: #fde68a; }
+.od-ptitle { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14.5px; color: var(--text); }
+.od-ptitle span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: #fff; font-size: 12.5px; background: #16a34a; }
+.od-path.scan .od-ptitle span { background: #d97706; }
+.od-ptitle em { font-style: normal; font-weight: 600; font-size: 12px; color: var(--muted); }
+.od-path p { margin: 8px 0 0; font-size: 13.2px; line-height: 1.6; color: var(--text); }
+.od-then { margin: 16px 0 8px; font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.od-flow { margin: 0; padding-left: 22px; display: grid; gap: 7px; font-size: 13.3px; line-height: 1.6; color: var(--text); }
+.od-flow li::marker { color: #2563eb; font-weight: 800; }
+html[data-theme="dark"] .od-path.text { background: rgba(34, 197, 94, .08); border-color: rgba(34, 197, 94, .3); }
+html[data-theme="dark"] .od-path.scan { background: rgba(245, 158, 11, .08); border-color: rgba(245, 158, 11, .3); }
+@media (max-width: 760px) { .od-paths, .od-engines { grid-template-columns: 1fr; } }
+.od-flow { list-style: decimal; }
+.od-flow li { display: list-item; padding-left: 4px; }

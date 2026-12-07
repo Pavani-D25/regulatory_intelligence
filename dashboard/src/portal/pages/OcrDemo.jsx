@@ -11,6 +11,7 @@ import { Card, ErrorBox, Loading } from "../ui";
 // and RegTrack's confidence score; the text RegTrack stored for that page is shown for comparison.
 
 const ENGINE_HELP = {
+  pdf_text: "No OCR: copies the words already stored in the file. Instant and exact",
   windows_ocr: "Built into Windows; reads India's scans in about a second a page",
   tesseract: "Open source, runs on any server; reads Thai",
   qwen_vision: "The AI model looks at the page image; best on difficult layouts, slowest",
@@ -39,8 +40,12 @@ function Result({ r, title }) {
         <span><b>{r.seconds}</b> s</span>
         <span><b>{r.chars.toLocaleString()}</b> characters</span>
         <span><b>{r.words.toLocaleString()}</b> words</span>
-        <span className={`od-conf ${tone}`} title="RegTrack's check of how readable the text is (real words, script, numbers)">
-          Confidence <b>{Math.round(r.confidence * 100)}%</b> · {label}</span>
+        {r.engine === "pdf_text" ? (
+          <span className="od-conf good" title="Copied from the file itself: nothing is guessed">Exact <b>(no OCR)</b></span>
+        ) : (
+          <span className={`od-conf ${tone}`} title="RegTrack's check of how readable the OCR text is (real words, script, numbers)">
+            Confidence <b>{Math.round(r.confidence * 100)}%</b> · {label}</span>
+        )}
         <button type="button" className="od-copy" onClick={copy} disabled={!r.text}>{copied ? "✓ Copied" : "Copy"}</button>
       </div>
       <pre className="od-text">{r.text || "No text found on this page (blank, a logo or a signature only)."}</pre>
@@ -72,6 +77,12 @@ export default function OcrDemo() {
     if (samples?.language) setLang(samples.language);
   }, [samples]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!engine && available.length) setEngine(available[0].id); }, [available, engine]);
+  useEffect(() => {
+    if (!info || !available.length) return;
+    const hasText = (info.text_chars?.[page - 1] ?? 0) >= 100;
+    const firstOcr = available.find((e) => e.id !== "pdf_text" && e.languages.includes(lang)) || available.find((e) => e.id !== "pdf_text");
+    setEngine(hasText ? "pdf_text" : (firstOcr || available[0]).id);
+  }, [info, page, available.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // a new document: its pages; open on the first real scanned page
   useEffect(() => {
     if (!src) return;
@@ -80,7 +91,7 @@ export default function OcrDemo() {
     portal.ocrInfo(src).then((d) => {
       if (!live) return;
       setInfo(d);
-      setPage(d.scanned[0] || 1);
+      setPage(d.scanned[0] || 1);  // a text PDF has no scanned page: page 1
       if (d.language) setLang(d.language);
     }).catch((e) => live && setErr(e.message));
     return () => { live = false; };
@@ -142,11 +153,11 @@ export default function OcrDemo() {
       </div>
 
       <div className="od-grid">
-        <Card title="1–2 · The scanned page" sub={sample ? `${sample.canonical_id || "Document"} · ${sample.pages} pages, ${sample.scanned} scanned` : uploadName ? `Uploaded: ${uploadName}` : ""}>
+        <Card title="1–2 · The page" sub={sample ? `${sample.canonical_id || "Document"} · ${sample.pages} pages, ${sample.kind === "text" ? "all with text: no OCR needed" : `${sample.scanned} scanned`}` : uploadName ? `Uploaded: ${uploadName}` : ""}>
           <div className="od-pick">
             <Select value={src?.sha || "__upload"} onChange={(e) => e.target.value !== "__upload" && setSrc({ sha: e.target.value })} title="Scanned document">
               {samples.samples.map((s) => (
-                <option key={s.sha} value={s.sha}>{`${s.canonical_id || "Document"} — ${(s.title || "").slice(0, 60)} (${s.scanned} scanned page${s.scanned === 1 ? "" : "s"})`}</option>
+                <option key={s.sha} value={s.sha}>{`${s.canonical_id || "Document"} — ${(s.title || "").slice(0, 60)} ${s.kind === "text" ? "(text PDF: no OCR needed)" : `(${s.scanned} scanned page${s.scanned === 1 ? "" : "s"})`}`}</option>
               ))}
               {src?.upload && <option value="__upload">{`Uploaded: ${uploadName}`}</option>}
             </Select>
@@ -179,7 +190,7 @@ export default function OcrDemo() {
                 <b>Text inside this PDF page: {chars?.toLocaleString() ?? "—"} characters.</b>{" "}
                 {isBlank ? "The page is empty: nothing to read." : chars < 100
                   ? "Almost none: this page is a scanned image, so RegTrack needs OCR to read it."
-                  : "This page already contains text, so RegTrack reads it directly; OCR is not needed (you can still try it)."}
+                  : "This page already contains its words, so RegTrack copies them directly ('Text inside the PDF'): no OCR needed. You can still try OCR to compare."}
               </div>
             </>
           )}
@@ -251,6 +262,32 @@ export default function OcrDemo() {
           )}
         </Card>
       </div>
+
+      <Card title="How RegTrack reads a document: two paths" className="od-paths-card">
+        <div className="od-paths">
+          <div className="od-path text">
+            <div className="od-ptitle"><span>A</span> PDF with text <em>most documents</em></div>
+            <p>The words are stored inside the file. RegTrack <b>copies them out page by page</b> (PyMuPDF): instant and exact.
+              Word files, web pages and spreadsheets are read the same way.</p>
+          </div>
+          <div className="od-path scan">
+            <div className="od-ptitle"><span>B</span> Scanned PDF <em>a photo of paper</em></div>
+            <p>The page has no words inside (under 100 characters). It is turned into an image and an <b>OCR engine reads the
+              image</b>: Windows OCR for India, Tesseract for Thai, Qwen vision when the AI is connected.</p>
+          </div>
+        </div>
+        <div className="od-then">Then, for both</div>
+        <ol className="od-flow">
+          <li><b>Save the text</b> of each page, so the file never has to be read again.</li>
+          <li><b>Check each page</b>: which language (English, Hindi, or old Hindi typed in the Kruti Dev font). Indian Gazette
+            PDFs are usually Hindi first, then English: RegTrack uses the English pages. Thai letters stored in odd codes are fixed.</li>
+          <li><b>Find the key facts with rules</b>: the number (G.S.R. 659(E)), the date, draft or final, the kind of document.</li>
+          <li><b>Split</b> a PDF that holds several notifications, so each becomes its own regulation.</li>
+          <li><b>Pick out the details</b>: the rules take what is easy to find; Qwen (the AI) reads the dates requirements apply
+            from, which vehicles it covers and what it changes.</li>
+          <li><b>Make it searchable</b>: the text is cut into clauses and stored, so search and Ask AI find the exact clause.</li>
+        </ol>
+      </Card>
 
       <Card title="Where RegTrack uses OCR" className="od-facts">
         <div className="od-factgrid">

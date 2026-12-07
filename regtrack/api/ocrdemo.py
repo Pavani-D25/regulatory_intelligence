@@ -29,7 +29,7 @@ UPLOADS = ROOT / "data" / "tmp" / "ocr_demo"
 MAX_UPLOAD = 25 * 1024 * 1024
 SHA = re.compile(r"^[0-9a-f]{64}$")
 UPLOAD_ID = re.compile(r"^[0-9a-f]{32}$")
-ENGINES = ("windows_ocr", "tesseract", "qwen_vision")
+ENGINES = ("pdf_text", "windows_ocr", "tesseract", "qwen_vision")  # pdf_text: no OCR, the words the file holds
 LANGS = {  # language choice -> (Windows OCR tag, Tesseract languages)
     "en": ("en-US", "eng"),
     "th": ("th", "tha+eng"),
@@ -89,6 +89,13 @@ def engines(cc: CountryParam = None) -> dict:
         vision = False
     return {
         "engines": [
+            {
+                "id": "pdf_text",
+                "name": "Text inside the PDF",
+                "available": True,
+                "languages": list(LANGS),
+                "note": "No OCR: copies the words the file already contains (PyMuPDF), as RegTrack does for most documents",
+            },
             {
                 "id": "windows_ocr",
                 "name": "Windows OCR",
@@ -155,11 +162,26 @@ def samples(cc: CountryParam = None, limit: int = 40) -> dict:
                 LIMIT %s""",
             (min(max(limit, 1), 100),),
         ).fetchall()
+        # a few ordinary PDFs with text on every page: read directly, no OCR (the demo's other path)
+        text_rows = conn.execute(
+            f"""SELECT d.checksum_sha256 AS sha, d.page_count AS pages, 0 AS scanned, d.ocr_engine, d.ocr_confidence,
+                       d.text_layer, g.external_code AS canonical_id, coalesce(g.title, g.summary, d.file_name) AS title,
+                       g.in_scope
+                FROM documents d
+                JOIN LATERAL (SELECT g.* FROM document_parts p JOIN regulations g ON g.id = p.regulation_id
+                              WHERE p.document_id = d.id ORDER BY p.is_best_copy DESC, g.in_scope DESC LIMIT 1) g ON true
+                WHERE {country.region_sql("d", cc)} AND lower(d.file_ext) = 'pdf' AND d.text_layer
+                  AND cardinality(d.scanned_pages) = 0 AND g.in_scope AND d.page_count BETWEEN 2 AND 30
+                  AND g.external_code !~ '/Draft-[0-9a-f]+$' AND g.external_code NOT LIKE 'DOC-%%'
+                ORDER BY d.downloaded_at DESC LIMIT 6"""
+        ).fetchall()
     out = []
-    for r in rows:
-        r = dict(r)
-        r["ocr_confidence"] = float(r["ocr_confidence"]) if r["ocr_confidence"] is not None else None
-        out.append(r)
+    for kind, group in (("scanned", rows), ("text", text_rows)):
+        for r in group:
+            r = dict(r)
+            r["kind"] = kind
+            r["ocr_confidence"] = float(r["ocr_confidence"]) if r["ocr_confidence"] is not None else None
+            out.append(r)
     return {"samples": out, "language": COUNTRY_LANG.get(cc, "en")}
 
 
@@ -225,10 +247,17 @@ def run(body: dict = Body(...)) -> dict:
             raise HTTPException(400, "no such page")
         layer = (d[page - 1].get_text() or "").strip()
     started = time.monotonic()
-    png = ocr.render_png(p, page)
-    rendered = time.monotonic() - started
+    rendered = 0.0
     try:
-        if engine == "windows_ocr":
+        if engine == "pdf_text":  # no image, no OCR: the words stored in the file, as the text stage reads them
+            with pymupdf.open(p) as d:
+                text = d[page - 1].get_text() or ""
+        else:
+            png = ocr.render_png(p, page)
+            rendered = time.monotonic() - started
+        if engine == "pdf_text":
+            pass
+        elif engine == "windows_ocr":
             if not ocr.windows_ocr_available():
                 raise HTTPException(409, "Windows OCR is only available on Windows")
             if not ocr.windows_language_installed(win_lang):
@@ -256,8 +285,8 @@ def run(body: dict = Body(...)) -> dict:
 
         try:
             pg = next((x for x in load_pages(body["sha"]) if x.page == page), None)
-            if pg and pg.ocr:
-                stored = {"engine": pg.ocr, "text": pg.text}
+            if pg and (pg.text or "").strip():
+                stored = {"engine": pg.ocr or "pdf_text", "text": pg.text}
         except Exception:  # noqa: BLE001
             stored = None
     text = (text or "").strip()
