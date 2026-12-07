@@ -62,9 +62,9 @@ def stage_text(conn: psycopg.Connection, f: dict, allow_ocr: bool = True) -> str
     partial = (f.get("country") or "").upper() in OCR_PARTIAL_COUNTRIES
     need_ocr = f["ext"] == "pdf" and (not meta["text_layer"] or partial) and meta["scanned_pages"] and not engine
     if need_ocr and allow_ocr:
-        eng = ocr.pick_engine(f.get("country"))
-        if eng and ocr.can_ocr(eng, f.get("country")):
-            engine, conf = ocr_pages(f, pages, meta["scanned_pages"], eng)
+        engines = ocr.engine_order(f.get("country"))
+        if engines:
+            engine, conf = ocr_pages(f, pages, meta["scanned_pages"], engines)
     lm = language_mix(pages)
     values = {
         "page_count": meta["page_count"],
@@ -85,27 +85,32 @@ def stage_text(conn: psycopg.Connection, f: dict, allow_ocr: bool = True) -> str
     return "text"
 
 
-def ocr_pages(f: dict, pages: list[PageText], targets: list[int], engine: str) -> tuple[str | None, float | None]:
-    """OCR the target pages in place (page text replaced when OCR gives more text). Saves the page store."""
-    confs = []
+def ocr_pages(
+    f: dict, pages: list[PageText], targets: list[int], engines: list[str] | str
+) -> tuple[str | None, float | None]:
+    """OCR the target pages in place (page text replaced when OCR gives more text), each page with the engines in
+    order and fallback (ocr.read_page). Saves the page store. Returns the engine that read most pages."""
+    engines = [engines] if isinstance(engines, str) else list(engines)
+    confs, used = [], []
     path = open_local(f["storage_path"])
     for pg in pages:
         if pg.page not in targets or pg.ocr:
             continue
         try:
-            text, c = ocr.ocr_page(path, pg.page, engine, f.get("country"))
+            text, c, engine = ocr.read_page(path, pg.page, engines, f.get("country"))
         except Exception as e:  # noqa: BLE001  one bad page must not stop the file
             log.warning("OCR failed %s p%s: %s", f["sha256"][:12], pg.page, e)
             continue
-        if len(text.strip()) > pg.chars:
+        if engine and len(text.strip()) > pg.chars:
             pg.text, pg.ocr = text, engine
             pg.analyse()
             confs.append(c)
+            used.append(engine)
     attempted = any(p.page in targets for p in pages)
     if not confs:
-        return (engine, 0.0) if attempted else (None, None)
+        return (engines[0], 0.0) if attempted and engines else (None, None)
     save_pages(f["sha256"], pages)
-    return engine, round(sum(confs) / len(confs), 3)
+    return max(set(used), key=used.count), round(sum(confs) / len(confs), 3)
 
 
 # ====================================================================== classify (+ split)
@@ -172,7 +177,7 @@ def stage_classify(conn: psycopg.Connection, f: dict) -> str:
     # a notification whose header page has a garbled text layer: OCR the first pages once and retry
     if fa.cls.doc_class.is_notification and fa.identity is None and f["ext"] == "pdf":
         bad = [p for p in garbled_pages(pages[:4]) if p <= 4]
-        eng = ocr.pick_engine(f.get("country")) if bad else None
+        eng = ocr.engine_order(f.get("country")) if bad else None
         if eng:
             e, c = ocr_pages(f, pages, bad, eng)
             if e:

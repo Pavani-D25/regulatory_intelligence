@@ -114,10 +114,23 @@ D:\pgsql\Library\bin\pg_ctl.exe register -N RegTrackPostgres -D D:\regulatory_in
 Start-Service RegTrackPostgres
 ```
 
-## Thai OCR (Tesseract)
+## OCR (Tesseract)
 
-Windows OCR has no Thai. Scanned Thai pages are read by Tesseract 5 with Thai data (Qwen vision is only the fallback:
-it misread numbers and invented words on the TIS 341 scan). A conda-forge environment of its own, on D:, no PATH
+Scanned PDF pages (under 100 characters of text) are read by **Tesseract 5**, on every machine: it runs on Linux,
+Windows, macOS and in Docker, so a server reads pages the same way as the laptop. Qwen vision (when LM Studio offers
+a vision model) reads the pages Tesseract cannot; Windows OCR is off unless `OCR_ENGINES` lists it. Without
+Tesseract, scanned pages stay unread (`ocr_pending` flag); `start.sh` / `start.ps1`, `python -m regtrack.cli
+ocr-check` and `/health` ("ocr") say so.
+
+Install it with English, Thai and Malay:
+
+| Machine | Command |
+|---|---|
+| Linux (Debian / Ubuntu) | `sudo apt install tesseract-ocr tesseract-ocr-eng tesseract-ocr-tha tesseract-ocr-msa` |
+| macOS | `brew install tesseract tesseract-lang` |
+| Windows | the UB Mannheim installer (tick Thai and Malay), or conda-forge as below |
+
+On the PATH it is found automatically. This laptop uses a conda-forge environment of its own, on D:, no PATH
 change:
 
 ```powershell

@@ -72,8 +72,27 @@ def cmd_check(_args) -> int:
     else:
         line("structured output", False, "skipped (LLM unreachable)")
         line("embedding", False, "skipped (LLM unreachable)")
+    from regtrack.pipeline import ocr
+
+    for cc, engines in ocr.status().items():
+        line(f"OCR {cc}", bool(engines), ", ".join(engines) if engines else f"no engine: {ocr.INSTALL_HINT}")
     print(f"STORAGE_DIR={s.storage_dir}  SEED_CORPUS_DIR={s.seed_corpus_dir} (exists={s.seed_corpus_dir.exists()})")
     return 0 if ok_all else 1
+
+
+def cmd_ocr_check(_args) -> int:
+    """Which OCR engine reads each country's scanned pages here; exit 1 when a country has none (start scripts warn)."""
+    from regtrack.config import get_settings
+    from regtrack.pipeline import ocr
+
+    st = ocr.status()
+    print(f"OCR for scanned pages (OCR_ENGINES={','.join(get_settings().ocr_engines)}):")
+    for cc, engines in st.items():
+        print(f"  {cc}: {', '.join(engines) if engines else 'NONE - scanned pages stay unread'}")
+    if not all(st.values()):
+        print(f"  To fix: {ocr.INSTALL_HINT}")
+        return 1
+    return 0
 
 
 def cmd_migrate(args) -> int:
@@ -348,6 +367,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="regtrack")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check").set_defaults(fn=cmd_check)
+    sub.add_parser("ocr-check", help="which OCR engine reads scanned pages, per country").set_defaults(fn=cmd_ocr_check)
     sp = sub.add_parser("migrate")
     sp.add_argument("--until", type=int, help="apply files up to this number only (e.g. 10)")
     sp.set_defaults(fn=cmd_migrate)

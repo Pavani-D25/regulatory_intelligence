@@ -108,7 +108,18 @@ def health() -> dict:
         "ok": True,
         "documents": _rows(f"SELECT count(*) AS n FROM regulations g WHERE {country.region_sql('g')}")[0]["n"],
         "auto_sync": auto_sync,
+        # the engine that reads each country's scanned pages here ([] = none: install Tesseract)
+        "ocr": _ocr_status(),
     }
+
+
+def _ocr_status() -> dict:
+    from regtrack.pipeline import ocr
+
+    try:
+        return ocr.status()
+    except Exception as e:  # noqa: BLE001  the health check itself never fails
+        return {"error": type(e).__name__}
 
 
 # ---------------------------------------------------------------- vehicle view

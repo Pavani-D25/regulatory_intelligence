@@ -1,9 +1,13 @@
 """OCR for scanned pages (< 100 chars of text layer).
 
-Engines, in order of preference:
-  1. qwen_vision   - the LM Studio Qwen model, one page image per call, plain text out (if it accepts images)
-  2. windows_ocr   - Windows.Media.Ocr (built into Windows 10/11; Python access via the winrt packages)
-  3. tesseract     - only if the user has installed it (on PATH); never installed by this project
+Engines (OCR_ENGINES in .env sets the order; default tesseract, qwen_vision):
+  tesseract     - open source, any operating system (Linux servers, Windows, macOS, Docker); languages per installed
+                  package (eng, tha, msa). The engine a deployment relies on: the laptop and any server read alike.
+  qwen_vision   - the LM Studio Qwen model, one page image per call (if it accepts images); slow, for pages
+                  Tesseract cannot read
+  windows_ocr   - Windows.Media.Ocr, Windows 10/11 only; off unless OCR_ENGINES lists it
+For each page the first engine that can read the country's script is used; when it fails or reads the page badly
+(confidence below LOW_CONFIDENCE) the next ones are tried and the best reading is kept (read_page).
 If no engine is available the file stays at stage 'text' with scanned_pages set.
 """
 
@@ -233,25 +237,90 @@ def tesseract_has(lang: str) -> bool:
     return lang in r.stdout.decode("utf-8", "ignore").split()
 
 
+ENGINES = ("tesseract", "qwen_vision", "windows_ocr")
+LOW_CONFIDENCE = 0.6  # below this a reading is retried with the next engine (stages.LOW_OCR flags it)
+MIN_CHARS = 50  # fewer characters: the engine read nothing useful
+
+
+def tesseract_langs(cc: str | None) -> str | None:
+    """The country's Tesseract languages that are installed (Malay without 'msa' reads with English); None when
+    the script the country needs is missing (Thai without 'tha')."""
+    want = ocr_lang(cc)[1].split("+")
+    have = [x for x in want if tesseract_has(x)]
+    return "+".join(have) if have and have[0] == want[0] else None
+
+
+def usable(engine: str, cc: str | None, probe_ai: bool = True) -> bool:
+    """Installed here, and able to read the country's script."""
+    if engine == "tesseract":
+        return tesseract_available() and tesseract_langs(cc) is not None
+    if engine == "windows_ocr":
+        return windows_ocr_available() and windows_language_installed(ocr_lang(cc)[0])
+    if engine == "qwen_vision":
+        return probe_ai and qwen_vision_available()
+    return False
+
+
+def engine_order(cc: str | None = None, probe_ai: bool = True) -> list[str]:
+    """The engines to use for a country, best first (OCR_ENGINES), only those usable on this machine.
+    probe_ai=False leaves Qwen vision out without asking LM Studio (the health check)."""
+    from regtrack.config import get_settings
+
+    order = [e for e in get_settings().ocr_engines if e in ENGINES] or list(ENGINES)
+    return [e for e in dict.fromkeys(order) if usable(e, cc, probe_ai)]
+
+
+INSTALL_HINT = (
+    "install Tesseract with English, Thai and Malay: Linux 'sudo apt install tesseract-ocr tesseract-ocr-eng "
+    "tesseract-ocr-tha tesseract-ocr-msa', macOS 'brew install tesseract tesseract-lang', Windows the UB Mannheim "
+    "installer or conda-forge (README 'OCR'); then TESSERACT_CMD in .env if it is not on the PATH"
+)
+
+
+def status(countries: list[str] | None = None) -> dict[str, list[str]]:
+    """The OCR engines each country's scanned pages would use on this machine (without asking LM Studio)."""
+    from regtrack.scheduler import CRAWLERS_BY_COUNTRY
+
+    return {cc: engine_order(cc, probe_ai=False) for cc in (countries or list(CRAWLERS_BY_COUNTRY))}
+
+
 def pick_engine(cc: str | None = None) -> str | None:
-    """Thai: Tesseract with Thai data first (exact on printed Thai; Qwen vision reads Thai but misreads digits and
-    invents words, tested on TIS 341), Qwen vision as the fallback. Elsewhere: Qwen vision, Windows OCR, Tesseract."""
-    if (cc or "").upper() == "TH" and tesseract_has("tha"):
-        return "tesseract"
-    if qwen_vision_available():
-        return "qwen_vision"
-    if windows_ocr_available():
-        return "windows_ocr"
-    if tesseract_available():
-        return "tesseract"
-    return None
+    """The first engine for the country (engine_order), None when none can read it here."""
+    order = engine_order(cc)
+    return order[0] if order else None
 
 
 def can_ocr(engine: str | None, cc: str | None) -> bool:
-    """False when the engine cannot read this country's script (Thai without the Windows Thai OCR language)."""
+    """False when the engine is missing or cannot read this country's script (Thai without Thai data)."""
+    if engine is None:
+        return False
     if engine == "windows_ocr":
         return windows_language_installed(ocr_lang(cc)[0])
-    return engine is not None
+    if engine == "tesseract":
+        return tesseract_available() and tesseract_langs(cc) is not None
+    return True
+
+
+def read_page(pdf_path: Path, page_no: int, engines: list[str], cc: str | None = None) -> tuple[str, float, str | None]:
+    """OCR one page with fallback: engines in order until one reads it well (confidence >= LOW_CONFIDENCE); an
+    engine that fails or reads almost nothing is skipped. Qwen vision (slow) is tried after a weak reading only
+    when the others read almost nothing. Returns (text, confidence, engine) of the best reading."""
+    best: tuple[str, float, str | None] = ("", 0.0, None)
+    for engine in engines:
+        if engine == "qwen_vision" and best[2] and len(best[0].strip()) >= MIN_CHARS:
+            continue  # a weak but real reading exists: not worth a slow AI call per page
+        try:
+            text, conf = ocr_page(pdf_path, page_no, engine, cc)
+        except Exception as e:  # noqa: BLE001  one engine failing is not the page failing
+            log.warning("OCR %s failed on p%s: %s", engine, page_no, e)
+            continue
+        if len(text.strip()) < MIN_CHARS and len(text.strip()) <= len(best[0].strip()):
+            continue
+        if best[2] is None or (conf, len(text)) > (best[1], len(best[0])):
+            best = (text, conf, engine)
+        if conf >= LOW_CONFIDENCE and len(text.strip()) >= MIN_CHARS:
+            break
+    return best
 
 
 def ocr_page(pdf_path: Path, page_no: int, engine: str, cc: str | None = None) -> tuple[str, float]:
@@ -262,8 +331,9 @@ def ocr_page(pdf_path: Path, page_no: int, engine: str, cc: str | None = None) -
     elif engine == "windows_ocr":
         text = windows_ocr(png, win_lang)
     elif engine == "tesseract":
-        text = tesseract_ocr(png, tess_lang)
-        if "tha" in tess_lang:
+        langs = tesseract_langs(cc) or "eng"  # only installed languages: 'eng+msa' without msa fails otherwise
+        text = tesseract_ocr(png, langs)
+        if "tha" in langs:
             text = join_thai(text)
     else:
         raise ValueError(engine)

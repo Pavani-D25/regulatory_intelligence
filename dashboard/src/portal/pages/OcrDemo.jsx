@@ -12,9 +12,9 @@ import { Card, ErrorBox, Loading } from "../ui";
 
 const ENGINE_HELP = {
   pdf_text: "No OCR: copies the words already stored in the file. Instant and exact",
-  windows_ocr: "Built into Windows; reads India's scans in about a second a page",
-  tesseract: "Open source, runs on any server; reads Thai",
-  qwen_vision: "The AI model looks at the page image; best on difficult layouts, slowest",
+  tesseract: "RegTrack's OCR engine: open source, runs on any server; English, Thai, Malay",
+  qwen_vision: "The AI model looks at the page image: for pages Tesseract cannot read; slowest",
+  windows_ocr: "Built into Windows only; not used by RegTrack unless switched on (for comparison)",
 };
 const STEPS = [
   ["1", "Scanned page", "A photo of paper inside the PDF: the computer sees pixels, not words"],
@@ -273,7 +273,7 @@ export default function OcrDemo() {
           <div className="od-path scan">
             <div className="od-ptitle"><span>B</span> Scanned PDF <em>a photo of paper</em></div>
             <p>The page has no words inside (under 100 characters). It is turned into an image and an <b>OCR engine reads the
-              image</b>: Windows OCR for India, Tesseract for Thai, Qwen vision when the AI is connected.</p>
+              image</b> with Tesseract (on any server), and Qwen vision for pages Tesseract cannot read when the AI is connected.</p>
           </div>
         </div>
         <div className="od-then">Then, for both</div>
@@ -292,7 +292,7 @@ export default function OcrDemo() {
       <Card title="Where RegTrack uses OCR" className="od-facts">
         <div className="od-factgrid">
           <div><strong>When</strong><span>Only for PDF pages with almost no text (under 100 characters): scans of paper. Pages with text are read directly.</span></div>
-          <div><strong>Which engine</strong><span>India: Windows OCR. Thailand: Tesseract with Thai. Qwen vision when LM Studio offers a vision model. On a Linux server: Tesseract.</span></div>
+          <div><strong>Which engine</strong><span>Tesseract for every country (English, Thai, Malay), on the laptop and on any server. Qwen vision reads pages Tesseract cannot, when LM Studio offers a vision model. Windows OCR is off (Windows only).</span></div>
           <div><strong>What happens next</strong><span>The text is stored with the page, checked (a confidence below 60% raises a quality flag), split into clauses and made searchable.</span></div>
           <div><strong>So far</strong><span>
             {Object.entries(usage).filter(([k]) => k !== "waiting").map(([k, v]) => `${engName(k)} ${v.files.toLocaleString()} files`).join(" · ")}

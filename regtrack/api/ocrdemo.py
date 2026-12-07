@@ -97,24 +97,15 @@ def engines(cc: CountryParam = None) -> dict:
                 "note": "No OCR: copies the words the file already contains (PyMuPDF), as RegTrack does for most documents",
             },
             {
-                "id": "windows_ocr",
-                "name": "Windows OCR",
-                "available": win,
-                "languages": [k for k, (w, _) in LANGS.items() if win and ocr.windows_language_installed(w)],
-                "note": "Built into Windows 10/11; RegTrack's engine for India's scans"
-                if win
-                else "Only on Windows (not on a Linux server)",
-            },
-            {
                 "id": "tesseract",
                 "name": "Tesseract",
                 "available": tess,
                 "languages": [
                     k for k, (_, t) in LANGS.items() if tess and all(ocr.tesseract_has(x) for x in t.split("+"))
                 ],
-                "note": "Open source, any operating system; RegTrack's engine for Thai"
+                "note": "Open source, any operating system: RegTrack's OCR engine"
                 if tess
-                else "Not installed (TESSERACT_CMD)",
+                else "Not installed: scanned pages cannot be read (README 'OCR')",
             },
             {
                 "id": "qwen_vision",
@@ -124,6 +115,15 @@ def engines(cc: CountryParam = None) -> dict:
                 "note": "The AI model reads the page image; needs LM Studio with a vision model"
                 if vision
                 else "Offline: needs LM Studio connected with a model that reads images",
+            },
+            {
+                "id": "windows_ocr",
+                "name": "Windows OCR",
+                "available": win,
+                "languages": [k for k, (w, _) in LANGS.items() if win and ocr.windows_language_installed(w)],
+                "note": "Windows only; not used by RegTrack unless OCR_ENGINES lists it"
+                if win
+                else "Only on Windows (not on a Linux server)",
             },
         ],
         "languages": {"en": "English", "th": "Thai", "ms": "Malay / English"},

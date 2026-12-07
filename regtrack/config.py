@@ -48,6 +48,11 @@ class Settings:
     pg_data: Path | None = None  # local PostgreSQL data folder (initdb -D)
     import_dir: Path = ROOT / "data" / "import"  # documents people saved by hand: <import_dir>/<TH|MY>/... (read-only)
     tesseract_cmd: Path | None = None  # tesseract.exe outside PATH (README: conda-forge env D:\tesseract)
+    # OCR engines in order of preference (regtrack/pipeline/ocr.py engine_order): the first one installed that reads
+    # the country's script is used, the next ones when it fails or reads a page badly. Tesseract runs on any server
+    # and is the one engine a deployment relies on; Qwen vision needs LM Studio with a vision model; Windows OCR
+    # (Windows only) is off unless listed here, e.g. OCR_ENGINES=tesseract,qwen_vision,windows_ocr.
+    ocr_engines: tuple[str, ...] = ("tesseract", "qwen_vision")
     tessdata_prefix: Path | None = None  # its language data folder (tha, eng .traineddata)
     embed_scope: str = "all"  # all | priority (only current, in-scope chunks: metered tunnels)
     llm_workers: int = 1  # documents sent to the LLM at once in the catch-up pass: >1 only with LM Studio parallel slots (queued requests time out)
@@ -94,6 +99,11 @@ def get_settings() -> Settings:
         pg_data=Path(_clean(os.getenv("PG_DATA"))) if _clean(os.getenv("PG_DATA")) else None,
         import_dir=Path(_clean(os.getenv("IMPORT_DIR")) or ROOT / "data" / "import"),
         tesseract_cmd=Path(_clean(os.getenv("TESSERACT_CMD"))) if _clean(os.getenv("TESSERACT_CMD")) else None,
+        ocr_engines=tuple(
+            e.strip().lower()
+            for e in (_clean(os.getenv("OCR_ENGINES")) or "tesseract,qwen_vision").split(",")
+            if e.strip()
+        ),
         tessdata_prefix=Path(_clean(os.getenv("TESSDATA_PREFIX"))) if _clean(os.getenv("TESSDATA_PREFIX")) else None,
         embed_scope=(_clean(os.getenv("EMBED_SCOPE")) or "all").lower(),
         llm_workers=max(1, int(_clean(os.getenv("LLM_WORKERS")) or 1)),

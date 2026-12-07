@@ -44,7 +44,7 @@ def waiting_for_ocr(conn) -> list[dict]:
     ).fetchall()
     if not rows:
         return []
-    return [r for r in rows if ocr.can_ocr(ocr.pick_engine(r["country"]), r["country"])]
+    return [r for r in rows if ocr.engine_order(r["country"])]
 
 
 def _run_one(fn, file_id: int) -> tuple[int, str | None]:

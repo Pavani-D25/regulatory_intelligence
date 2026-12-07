@@ -107,6 +107,8 @@ if [ -n "$SNAPSHOT" ]; then
   "$PY" -m regtrack.cli snapshot-import "$SNAPSHOT" --yes || fail "snapshot import failed"
 fi
 "$PY" -m regtrack.cli migrate || fail "database migration failed"
+# scanned PDFs need Tesseract: warn (the rest of RegTrack works without it)
+"$PY" -m regtrack.cli ocr-check || printf '\n  \033[33m! No OCR engine for some countries: their scanned PDFs stay unread until Tesseract is installed (see above).\033[0m\n\n'
 if [ -n "$FILES" ]; then [ -f "$FILES" ] || fail "files zip not found: $FILES"; "$PY" -m regtrack.cli snapshot-import "$FILES"; fi
 
 # ---------------------------------------------------------------- 5. data

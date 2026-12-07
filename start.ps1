@@ -116,6 +116,9 @@ if ($Snapshot) {
 }
 & $Py -m regtrack.cli migrate
 if ($LASTEXITCODE -ne 0) { Fail "database migration failed" }
+# scanned PDFs need Tesseract: warn (the rest of RegTrack works without it)
+& $Py -m regtrack.cli ocr-check
+if ($LASTEXITCODE -ne 0) { Write-Host "  ! No OCR engine for some countries: their scanned PDFs stay unread until Tesseract is installed (see above)." -ForegroundColor Yellow }
 if ($Files) {
     if (-not (Test-Path $Files)) { Fail "files zip not found: $Files" }
     & $Py -m regtrack.cli snapshot-import "$Files"
