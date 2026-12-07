@@ -722,3 +722,23 @@ def test_report_schedule_country_first_run_and_once(client):
             conn.execute("DELETE FROM reports WHERE parameters->>'schedule_id' = %s", (str(sid),))
             conn.execute("DELETE FROM report_schedules WHERE id=%s", (sid,))
             conn.commit()
+
+
+def test_ocr_demo(client):
+    """Tools > OCR Demo: scanned samples, page image, and one page read live (an engine available here)."""
+    eng = client.get("/portal/ocr/engines").json()
+    usable = [e for e in eng["engines"] if e["available"] and "en" in e["languages"]]
+    s = client.get("/portal/ocr/samples", params={"country": "IN"}).json()["samples"]
+    assert s and all(x["scanned"] > 0 for x in s)
+    info = client.get("/portal/ocr/info", params={"sha": s[0]["sha"]}).json()
+    assert info["pages"] >= 1 and set(info["scanned"]).isdisjoint(info["blank"])
+    img = client.get("/portal/ocr/page.png", params={"sha": s[0]["sha"], "page": 1})
+    assert img.status_code == 200 and img.content[:4] == b"\x89PNG"
+    assert client.get("/portal/ocr/info", params={"sha": "x" * 64}).status_code == 400
+    assert client.post("/portal/ocr/upload", content=b"not a pdf").status_code == 400
+    if usable:
+        r = client.post(
+            "/portal/ocr/run",
+            json={"sha": s[0]["sha"], "page": (info["scanned"] or [1])[0], "engine": usable[0]["id"], "language": "en"},
+        ).json()
+        assert r["text_layer_chars"] < 100 and r["chars"] > 0 and 0 <= r["confidence"] <= 1

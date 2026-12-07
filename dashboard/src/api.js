@@ -78,6 +78,8 @@ export const api = {
 export const fileUrl = (sha, download = false, asPdf = false) =>
   `${API}/files/${sha}${qs({ download: download || undefined, as: asPdf ? "pdf" : undefined })}`;
 export const sharePackUrl = (p) => `${API}/share-pack${qs(p)}`;
+// a page of the OCR Demo's PDF as an image (src: { sha } or { upload })
+export const ocrPageUrl = (src, page) => `${API}/portal/ocr/page.png${qs({ ...src, page })}`;
 export const docPath = (id) => `/doc/${enc(id)}`;
 export const familyPath = (key) => `/versions/${enc(key)}`;
 
@@ -125,6 +127,23 @@ export const portal = {
   feedback: (messageId, value) => send("POST", `/portal/ask/messages/${messageId}/feedback`, { value }),
   clause: (chunkId) => get(`/portal/ask/clause/${chunkId}`),
   aiStatus: (recheck = false) => get("/portal/ask/status", { recheck: recheck || undefined }),
+  // Tools > OCR Demo: a stored scanned PDF (sha) or an uploaded one (upload id), read page by page
+  ocrEngines: () => get("/portal/ocr/engines"),
+  ocrSamples: () => get("/portal/ocr/samples"),
+  ocrInfo: (src) => get("/portal/ocr/info", src),
+  ocrRun: (body) => send("POST", "/portal/ocr/run", body),
+  ocrUpload: async (file) => {
+    const r = await fetch(`${API}/portal/ocr/upload${qs()}`, {
+      method: "POST", headers: { "Content-Type": "application/pdf" }, body: file, credentials: "include",
+    });
+    if (r.status === 401) toLogin();
+    if (!r.ok) {
+      let detail = r.statusText;
+      try { detail = (await r.json()).detail || detail; } catch { /* not json */ }
+      throw new Error(detail);
+    }
+    return r.json();
+  },
   team: () => get("/portal/team"),
   addTeam: (name) => send("POST", "/portal/teams", { name }),
   addUser: (body) => send("POST", "/portal/users", body),

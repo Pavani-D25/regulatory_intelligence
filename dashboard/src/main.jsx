@@ -19,6 +19,7 @@ import Requirements from "./portal/pages/Requirements";
 import Impact from "./portal/pages/Impact";
 import AskAI from "./portal/pages/AskAI";
 import ChatHistory from "./portal/pages/ChatHistory";
+import OcrDemo from "./portal/pages/OcrDemo";
 import Reports from "./portal/pages/Reports";
 import Alerts from "./portal/pages/Alerts";
 import Admin from "./portal/pages/Admin";
@@ -45,6 +46,7 @@ createRoot(document.getElementById("root")).render(
           <Route path="impact" element={<Impact />} />
           <Route path="ai" element={<AskAI />} />
           <Route path="chat-history" element={<ChatHistory />} />
+          <Route path="ocr-demo" element={<OcrDemo />} />
           <Route path="reports" element={<Reports />} />
           <Route path="alerts" element={<Alerts />} />
           <Route path="admin" element={<Admin />} />

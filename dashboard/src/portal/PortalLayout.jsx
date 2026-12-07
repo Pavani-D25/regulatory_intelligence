@@ -26,6 +26,7 @@ const VARIANTS = [["", "All powertrains"], ["ev", "EV"], ["hybrid", "Hybrid"], [
 const TOOLS = [
   // ["/vehicle", "◎", "Vehicle Check"],
   ["/versions", "⇄", "Versions"],
+  ["/ocr-demo", "▣", "OCR Demo"],
 ];
 // pages left out of the menu above for now: still reachable by their address, so they keep their titles
 const HIDDEN = [
