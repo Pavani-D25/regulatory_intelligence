@@ -21,6 +21,7 @@ const NAV = [
   ["/reports", "▤", "Reports"],
   // ["/alerts", "◉", "Alerts"], ["/team", "◍", "Teams"],
   ["/admin", "⚙", "Admin"],
+  ["/users", "☺", "Users", "admin"],  // the 4th item: only this role sees the entry
 ];
 const VARIANTS = [["", "All powertrains"], ["ev", "EV"], ["hybrid", "Hybrid"], ["ice", "ICE"]];
 const TOOLS = [
@@ -562,7 +563,7 @@ export default function PortalLayout() {
           </div>
           <div className="brand-scope"><span className="bs-dot" aria-hidden="true" />{countryName} · Automotive</div>
           <nav className="nav">
-            {NAV.map(([p, icon, label]) => (
+            {NAV.filter(([, , , role]) => !role || user?.role === role).map(([p, icon, label]) => (
               <button key={p} className={base === p ? "active" : ""} onClick={() => nav(p)} title={label}>
                 {NAV_ICON[p] ? <Icon name={NAV_ICON[p]} /> : icon} <span>{label}</span></button>
             ))}

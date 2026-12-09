@@ -146,6 +146,7 @@ export const portal = {
   },
   team: () => get("/portal/team"),
   addTeam: (name) => send("POST", "/portal/teams", { name }),
+  users: () => get("/portal/users"),  // admins only
   addUser: (body) => send("POST", "/portal/users", body),
   setUserPassword: (id, password) => send("POST", `/portal/users/${id}/password`, { password }),
   updateUser: (id, body) => send("PATCH", `/portal/users/${id}`, body),

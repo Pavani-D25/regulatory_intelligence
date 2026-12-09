@@ -146,12 +146,16 @@ def set_password(user_id: int, password: str) -> None:
 PUBLIC = {"/health", "/auth/login", "/auth/logout"}
 # writes that need an admin (user and team management, settings, source syncs); other writes need an editor
 ADMIN_PREFIXES = ("/portal/users", "/portal/teams", "/portal/settings", "/portal/admin/sync", "/portal/admin/schedule")
+# reads that need an admin too
+ADMIN_READ_PREFIXES = ("/portal/users",)
 
 
 def needed_role(method: str, path: str) -> str | None:
     """The lowest role a request needs; None for a public path."""
     if path in PUBLIC or method == "OPTIONS":
         return None
+    if path.startswith(ADMIN_READ_PREFIXES):  # the user list (names, e-mail addresses, roles): admins only
+        return "admin"
     if method in ("GET", "HEAD"):
         return "viewer"
     if path in ("/portal/ask", "/auth/password") or path.startswith(

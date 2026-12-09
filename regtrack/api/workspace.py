@@ -74,6 +74,21 @@ def add_team(body: dict = Body(...)) -> dict:
     return {"id": tid}
 
 
+@router.get("/users")
+def list_users() -> dict:
+    """Admin › Users: everyone who can sign in (admins only: auth.ADMIN_READ_PREFIXES), with the roles and teams."""
+    with connect() as conn:
+        users = _rows(
+            conn,
+            """SELECT u.id, u.email, u.name, u.team_id, t.name AS team, u.role, u.is_active, u.created_at,
+                      u.password_hash IS NOT NULL AS has_password, u.last_login_at
+               FROM users u LEFT JOIN teams t ON t.id = u.team_id ORDER BY u.is_active DESC, lower(u.name)""",
+        )
+        teams = _rows(conn, "SELECT id, name FROM teams ORDER BY name")
+    me = auth.USER.get() or {}
+    return {"users": users, "teams": teams, "roles": ROLES, "me": me.get("id"), "min_password": auth.MIN_PASSWORD}
+
+
 @router.post("/users")
 def add_user(body: dict = Body(...)) -> dict:
     email, name = (body.get("email") or "").strip().lower(), (body.get("name") or "").strip()

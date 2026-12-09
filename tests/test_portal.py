@@ -748,3 +748,14 @@ def test_ocr_demo(client):
             json={"sha": s[0]["sha"], "page": (info["scanned"] or [1])[0], "engine": usable[0]["id"], "language": "en"},
         ).json()
         assert r["text_layer_chars"] < 100 and r["chars"] > 0 and 0 <= r["confidence"] <= 1
+
+
+def test_user_list_is_for_admins_only():
+    """Names, e-mail addresses and roles of the users: admins only, also for reading."""
+    from regtrack import auth
+
+    assert auth.needed_role("GET", "/portal/users") == "admin"
+    assert auth.needed_role("POST", "/portal/users") == "admin"
+    assert auth.needed_role("PATCH", "/portal/users/7") == "admin"
+    assert auth.needed_role("GET", "/portal/summary") == "viewer"
+    assert not auth.allows({"role": "editor"}, "admin") and auth.allows({"role": "admin"}, "admin")
