@@ -27,12 +27,12 @@ const VARIANTS = [["", "All powertrains"], ["ev", "EV"], ["hybrid", "Hybrid"], [
 const TOOLS = [
   // ["/vehicle", "◎", "Vehicle Check"],
   ["/versions", "⇄", "Versions"],
-  ["/ocr-demo", "▣", "OCR Demo"],
 ];
 // pages left out of the menu above for now: still reachable by their address, so they keep their titles
 const HIDDEN = [
   ["/compliance", "", "Compliance Matrix"], ["/requirements", "", "Requirements Register"], ["/impact", "", "Impact View"],
   ["/alerts", "", "Alerts"], ["/team", "", "Teams"], ["/vehicle", "", "Vehicle Check"],
+  ["/ocr-demo", "", "OCR Demo"],  // a test page: open it by typing /ocr-demo
 ];
 const TITLES = Object.fromEntries([...NAV, ...TOOLS, ...HIDDEN, ["/search", "", "Search"], ["/doc", "", "Document"]].map(([p, , t]) => [p, t]));
 const REL_LABEL = {
